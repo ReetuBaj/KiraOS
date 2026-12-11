@@ -64,86 +64,91 @@ run_check "node --check kira-shell JS" bash -c 'set -e; NODE_BIN="$(command -v n
 run_check "scripts/kira-install.sh --dry-run" bash "$ROOT_DIR/scripts/kira-install.sh" --dry-run
 run_check "make test" make -C "$ROOT_DIR" test
 
-for t in "$ROOT_DIR"/tests/test_*.c; do
+declare -A KIRA_SRC_MAP=()
+while IFS= read -r _sp; do
+    KIRA_SRC_MAP["$(basename "$_sp")"]="$_sp"
+done < <(find "$ROOT_DIR/src" -type f -name '*.c')
+
+for t in "$ROOT_DIR"/tests/*/test_*.c "$ROOT_DIR"/tests/test_*.c; do
     [ -f "$t" ] || continue
     base="$(basename "$t" .c)"
     mod="${base#test_}"
-    src="$ROOT_DIR/src/kira_${mod}.c"
+    src="${KIRA_SRC_MAP["kira_${mod}.c"]:-}"
     bin="$QA_BIN_DIR/${base}"
     if [ -f "$src" ]; then
         extra_srcs=""
         if [[ "$base" == "test_drm_atomic_ioctl" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_drm_atomic.c' '$ROOT_DIR/src/kira_wayland_frac.c'"
+            extra_srcs="'$ROOT_DIR/src/compositor/kira_drm_atomic.c' '$ROOT_DIR/src/compositor/kira_wayland_frac.c'"
         elif [[ "$base" == "test_dlc" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_crypto.c' '$ROOT_DIR/src/kira_ed25519.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c' '$ROOT_DIR/src/common/kira_ed25519.c'"
         elif [[ "$base" == "test_compat_capsule" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_crypto.c' '$ROOT_DIR/src/kira_ed25519.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c' '$ROOT_DIR/src/common/kira_ed25519.c'"
         elif [[ "$base" == "test_empop" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_crypto.c' '$ROOT_DIR/src/kira_ed25519.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c' '$ROOT_DIR/src/common/kira_ed25519.c'"
         elif [[ "$base" == "test_ambient_drop" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_crypto.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c'"
         elif [[ "$base" == "test_blur" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_thermal_router.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_thermal_router.c'"
         elif [[ "$base" == "test_fastpath_bi" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_nls.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_nls.c'"
         elif [[ "$base" == "test_quant_iq4" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_quant_q4k.c'"
+            extra_srcs="'$ROOT_DIR/src/ai/kira_quant_q4k.c'"
         elif [[ "$base" == "test_tripwire" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_rag_index.c'"
+            extra_srcs="'$ROOT_DIR/src/ai/kira_rag_index.c'"
         elif [[ "$base" == "test_ifc" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_ambient_drop.c' '$ROOT_DIR/src/kira_crypto.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_ambient_drop.c' '$ROOT_DIR/src/common/kira_crypto.c'"
         elif [[ "$base" == "test_quorum_probe" || "$base" == "test_lease_seal" || "$base" == "test_mglru_psi" || "$base" == "test_worm_ratchet" || "$base" == "test_skill_cfi" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_crypto.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c'"
         elif [[ "$base" == "test_undo_wal" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_ambient_drop.c' '$ROOT_DIR/src/kira_crypto.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_ambient_drop.c' '$ROOT_DIR/src/common/kira_crypto.c'"
         elif [[ "$base" == "test_gguf" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_utf8.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_utf8.c'"
         elif [[ "$base" == "test_chat_ui" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_md.c' '$ROOT_DIR/src/kira_utf8.c'"
+            extra_srcs="'$ROOT_DIR/src/ai/kira_md.c' '$ROOT_DIR/src/common/kira_utf8.c'"
         elif [[ "$base" == "test_reloccas" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_lz4.c' '$ROOT_DIR/src/kira_crypto.c'"
+            extra_srcs="'$ROOT_DIR/src/pkg/kira_lz4.c' '$ROOT_DIR/src/common/kira_crypto.c'"
         elif [[ "$base" == "test_wayland_screencopy" ]]; then
-            extra_srcs="'$ROOT_DIR/src/kira_crypto.c' '$ROOT_DIR/src/kira_wl_fifo_lock.c'"
+            extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c' '$ROOT_DIR/src/compositor/kira_wl_fifo_lock.c'"
         fi
         run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$src' $extra_srcs '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_tpm2_pcr11" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_tpm2.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/common/kira_tpm2.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_kira_ipc_quota" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_ipc.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -I'$ROOT_DIR/include' '$ROOT_DIR/src/common/kira_ipc.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_txpkg_w29_audit" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_txpkg.c' '$ROOT_DIR/src/kira_reloccas.c' '$ROOT_DIR/src/kira_crypto.c' '$ROOT_DIR/src/kira_ed25519.c' '$ROOT_DIR/src/kira_lz4.c' '$ROOT_DIR/src/kira_delta.c' '$ROOT_DIR/src/kira_fs_atomic.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/pkg/kira_txpkg.c' '$ROOT_DIR/src/pkg/kira_reloccas.c' '$ROOT_DIR/src/common/kira_crypto.c' '$ROOT_DIR/src/common/kira_ed25519.c' '$ROOT_DIR/src/pkg/kira_lz4.c' '$ROOT_DIR/src/pkg/kira_delta.c' '$ROOT_DIR/src/common/kira_fs_atomic.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w29_t2" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_scanout_ark.c' '$ROOT_DIR/src/kira_ai_shell_gate.c' '$ROOT_DIR/src/kira_wl_fifo_lock.c' '$ROOT_DIR/src/kira_clipboard_mime.c' '$ROOT_DIR/src/kira_ambient_drop.c' '$ROOT_DIR/src/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/compositor/kira_scanout_ark.c' '$ROOT_DIR/src/compositor/kira_ai_shell_gate.c' '$ROOT_DIR/src/compositor/kira_wl_fifo_lock.c' '$ROOT_DIR/src/compositor/kira_clipboard_mime.c' '$ROOT_DIR/src/common/kira_ambient_drop.c' '$ROOT_DIR/src/common/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w29_t3" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_waydroid.c' '$ROOT_DIR/src/kira_wayland_seat.c' '$ROOT_DIR/src/kira_gaming.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/android/kira_waydroid.c' '$ROOT_DIR/src/compositor/kira_wayland_seat.c' '$ROOT_DIR/src/runtime/win32/kira_gaming.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w29_t4" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_gguf.c' '$ROOT_DIR/src/kira_utf8.c' '$ROOT_DIR/src/kira_loop_breaker.c' '$ROOT_DIR/src/kira_ifc.c' '$ROOT_DIR/src/kira_quant_iq4.c' '$ROOT_DIR/src/kira_quant_q4k.c' '$ROOT_DIR/src/kira_undo_wal.c' '$ROOT_DIR/src/kira_ambient_drop.c' '$ROOT_DIR/src/kira_crypto.c' '$ROOT_DIR/src/kira_output_guard.c' '$ROOT_DIR/src/kira_arg_sanitize.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/ai/kira_gguf.c' '$ROOT_DIR/src/common/kira_utf8.c' '$ROOT_DIR/src/ai/kira_loop_breaker.c' '$ROOT_DIR/src/ai/kira_ifc.c' '$ROOT_DIR/src/ai/kira_quant_iq4.c' '$ROOT_DIR/src/ai/kira_quant_q4k.c' '$ROOT_DIR/src/ai/kira_undo_wal.c' '$ROOT_DIR/src/common/kira_ambient_drop.c' '$ROOT_DIR/src/common/kira_crypto.c' '$ROOT_DIR/src/ai/kira_output_guard.c' '$ROOT_DIR/src/ai/kira_arg_sanitize.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w30_t1" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_charge.c' '$ROOT_DIR/src/kira_fs_atomic.c' '$ROOT_DIR/src/kira_kabi612.c' '$ROOT_DIR/src/kira_ns.c' '$ROOT_DIR/src/kira_quorum_probe.c' '$ROOT_DIR/src/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/init/kira_charge.c' '$ROOT_DIR/src/common/kira_fs_atomic.c' '$ROOT_DIR/src/common/kira_kabi612.c' '$ROOT_DIR/src/runtime/core/kira_ns.c' '$ROOT_DIR/src/common/kira_quorum_probe.c' '$ROOT_DIR/src/common/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w30_t2" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_spatial_strip.c' '$ROOT_DIR/src/kira_sdf_gfx.c' '$ROOT_DIR/src/fb.c' '$ROOT_DIR/src/kira_md.c' '$ROOT_DIR/src/kira_utf8.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/compositor/kira_spatial_strip.c' '$ROOT_DIR/src/compositor/kira_sdf_gfx.c' '$ROOT_DIR/src/compositor/fb.c' '$ROOT_DIR/src/ai/kira_md.c' '$ROOT_DIR/src/common/kira_utf8.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w30_t3" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_portal_fd.c' '$ROOT_DIR/src/kira_waydroid.c' '$ROOT_DIR/src/kira_gaming.c' '$t' -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/core/kira_portal_fd.c' '$ROOT_DIR/src/runtime/android/kira_waydroid.c' '$ROOT_DIR/src/runtime/win32/kira_gaming.c' '$t' -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w30_t4" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_sampler.c' '$ROOT_DIR/src/kira_rope.c' '$ROOT_DIR/src/kira_spec_decode.c' '$ROOT_DIR/src/kira_skill_cfi.c' '$ROOT_DIR/src/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/ai/kira_sampler.c' '$ROOT_DIR/src/ai/kira_rope.c' '$ROOT_DIR/src/ai/kira_spec_decode.c' '$ROOT_DIR/src/ai/kira_skill_cfi.c' '$ROOT_DIR/src/common/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w31_t1" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_depfence.c' '$ROOT_DIR/src/kira_pnparb.c' '$ROOT_DIR/src/kira_seccomp_audit.c' '$ROOT_DIR/src/kira_scx_watch.c' '$ROOT_DIR/src/kira_uevent.c' '$ROOT_DIR/src/kira_quorum_probe.c' '$ROOT_DIR/src/kira_crypto.c' '$t' -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/init/kira_depfence.c' '$ROOT_DIR/src/init/kira_pnparb.c' '$ROOT_DIR/src/init/kira_seccomp_audit.c' '$ROOT_DIR/src/ctl/kira_scx_watch.c' '$ROOT_DIR/src/init/kira_uevent.c' '$ROOT_DIR/src/common/kira_quorum_probe.c' '$ROOT_DIR/src/common/kira_crypto.c' '$t' -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w31_t2" ]]; then
         run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$t' -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w31_t3" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_pwa.c' '$ROOT_DIR/src/kira_waydroid.c' '$ROOT_DIR/src/kira_mdns.c' '$ROOT_DIR/src/kira_landlock.c' '$t' -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/core/kira_pwa.c' '$ROOT_DIR/src/runtime/android/kira_waydroid.c' '$ROOT_DIR/src/pkg/kira_mdns.c' '$ROOT_DIR/src/runtime/core/kira_landlock.c' '$t' -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w31_t4" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_ifc.c' '$ROOT_DIR/src/kira_ambient_drop.c' '$ROOT_DIR/src/kira_thermal_router.c' '$ROOT_DIR/src/kira_rag_index.c' '$ROOT_DIR/src/kira_gguf.c' '$ROOT_DIR/src/kira_utf8.c' '$ROOT_DIR/src/kira_jsonrpc.c' '$ROOT_DIR/src/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/ai/kira_ifc.c' '$ROOT_DIR/src/common/kira_ambient_drop.c' '$ROOT_DIR/src/common/kira_thermal_router.c' '$ROOT_DIR/src/ai/kira_rag_index.c' '$ROOT_DIR/src/ai/kira_gguf.c' '$ROOT_DIR/src/common/kira_utf8.c' '$ROOT_DIR/src/ai/kira_jsonrpc.c' '$ROOT_DIR/src/common/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w32" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_uad.c' '$ROOT_DIR/src/kira_shot.c' '$ROOT_DIR/src/kira_shader.c' '$ROOT_DIR/src/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/core/kira_uad.c' '$ROOT_DIR/src/runtime/core/kira_shot.c' '$ROOT_DIR/src/runtime/gpu/kira_shader.c' '$ROOT_DIR/src/common/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w33_mac_bundle" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_plist.c' '$ROOT_DIR/src/kira_mac_bundle.c' '$t' -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/apple/kira_plist.c' '$ROOT_DIR/src/runtime/apple/kira_mac_bundle.c' '$t' -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w33_darwin_metal" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_darwin_abi.c' '$ROOT_DIR/src/kira_metal_vk.c' '$t' -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/apple/kira_darwin_abi.c' '$ROOT_DIR/src/runtime/apple/kira_metal_vk.c' '$t' -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w33_ios_runtime" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_ipa.c' '$ROOT_DIR/src/kira_ios_sandbox.c' '$t' -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/apple/kira_ipa.c' '$ROOT_DIR/src/runtime/apple/kira_ios_sandbox.c' '$t' -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w33_uikit_and_e2e" ]]; then
-        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_ios_uikit_bridge.c' '$ROOT_DIR/src/kira_plist.c' '$ROOT_DIR/src/kira_ios_sandbox.c' '$ROOT_DIR/src/kira_metal_vk.c' '$ROOT_DIR/src/kira_darwin_abi.c' '$t' -o '$bin' && '$bin'"
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/apple/kira_ios_uikit_bridge.c' '$ROOT_DIR/src/runtime/apple/kira_plist.c' '$ROOT_DIR/src/runtime/apple/kira_ios_sandbox.c' '$ROOT_DIR/src/runtime/apple/kira_metal_vk.c' '$ROOT_DIR/src/runtime/apple/kira_darwin_abi.c' '$t' -o '$bin' && '$bin'"
     else
         run_check "intg:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$t' -lm -o '$bin' && '$bin'"
     fi

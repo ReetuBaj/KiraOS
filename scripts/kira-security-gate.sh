@@ -54,16 +54,16 @@ echo " Workspace: $ROOT_DIR"
 echo "============================================================"
 
 # ------------------------------------------------------------------------------
-# Check 1: Assert ZERO hardcoded /working_dir/ paths in src/*.c
+# Check 1: Assert ZERO hardcoded /working_dir/ paths in $(find src -name '*.c')
 # ------------------------------------------------------------------------------
 echo ""
-echo "--- Check 1: Hardcoded /working_dir/ path scan (src/*.c) ---"
+echo "--- Check 1: Hardcoded /working_dir/ path scan ($(find src -name '*.c')) ---"
 rc=0
-matches="$(grep -nF '/working_dir/' src/*.c 2>&1)" || rc=$?
+matches="$(grep -nF '/working_dir/' $(find src -name '*.c') 2>&1)" || rc=$?
 if [[ "$rc" -eq 1 ]]; then
-    pass "Check 1: Zero hardcoded '/working_dir/' paths in src/*.c"
+    pass "Check 1: Zero hardcoded '/working_dir/' paths in $(find src -name '*.c')"
 elif [[ "$rc" -eq 0 ]]; then
-    fail "Check 1: Found hardcoded '/working_dir/' path(s) in src/*.c"
+    fail "Check 1: Found hardcoded '/working_dir/' path(s) in $(find src -name '*.c')"
     printf '%s\n' "$matches" | sed 's/^/  | /' >&2
 else
     fail "Check 1: grep failed (exit $rc): $matches"
@@ -75,12 +75,12 @@ fi
 echo ""
 echo "--- Check 2: Stale v3. version string scan (core entrypoints) ---"
 CORE_ENTRYPOINTS=(
-    "src/kira_init.c"
-    "src/kira_pkg.c"
-    "src/kira_run.c"
-    "src/kira_ai.c"
-    "src/kira_ctl_main.c"
-    "src/kira_compositor.c"
+    "src/init/kira_init.c"
+    "src/pkg/kira_pkg.c"
+    "src/runtime/core/kira_run.c"
+    "src/ai/kira_ai.c"
+    "src/ctl/kira_ctl_main.c"
+    "src/compositor/kira_compositor.c"
 )
 missing_entrypoints=0
 for f in "${CORE_ENTRYPOINTS[@]}"; do
@@ -2749,7 +2749,7 @@ fi
 # ------------------------------------------------------------------------------
 # Check 45: Team 3 Wave 15 & Team 4 Wave 18 (RFC-W17/W18) Hardening Invariants
 # ------------------------------------------------------------------------------
-if grep -q "0x40000000" src/kira_seccomp.c && grep -q "KIRA_ZIP_ERR_BOMB" include/kira_zip.h; then
+if grep -q "0x40000000" src/runtime/core/kira_seccomp.c && grep -q "KIRA_ZIP_ERR_BOMB" include/kira_zip.h; then
     pass "Check 45a: Seccomp x32 bit (0x40000000) rejection & ZIP bomb guard present"
 else
     fail "Check 45a: Missing seccomp x32 rejection or KIRA_ZIP_ERR_BOMB"
@@ -2793,10 +2793,10 @@ else
     fail "Check 47a: Missing kira_spec_ngram_drafter_t, kira_vec_rescore_int8_pread, or kira_gguf_validate_histogram"
 fi
 
-if ./build/kira-ai --selftest >/dev/null 2>&1 && test -f docs/KIRAOS_MASTER_ROADMAP.md; then
-    pass "Check 47b: kira-ai --selftest exited 0 and docs/KIRAOS_MASTER_ROADMAP.md exists"
+if ./build/kira-ai --selftest >/dev/null 2>&1 && test -f docs/architecture/ROADMAP.md; then
+    pass "Check 47b: kira-ai --selftest exited 0 and docs/architecture/ROADMAP.md exists"
 else
-    fail "Check 47b: kira-ai --selftest failed or docs/KIRAOS_MASTER_ROADMAP.md missing"
+    fail "Check 47b: kira-ai --selftest failed or docs/architecture/ROADMAP.md missing"
 fi
 
 
@@ -2851,10 +2851,10 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo "--- Check 50: Team 3 Wave 18 RFC-W21 BlastDoor, Verity CAS & ISO Gate ---"
-if grep -q "KIRA_PROFILE_WORKER" src/kira_run.c \
-    && grep -q "kira_audit_spawn_mntns" src/kira_run.c \
-    && grep -q "cas_enable_fsverity" src/kira_pkg.c \
-    && grep -q "atomic_exchange_slots" src/kira_pkg.c \
+if grep -q "KIRA_PROFILE_WORKER" src/runtime/core/kira_run.c \
+    && grep -q "kira_audit_spawn_mntns" src/runtime/core/kira_run.c \
+    && grep -q "cas_enable_fsverity" src/pkg/kira_pkg.c \
+    && grep -q "atomic_exchange_slots" src/pkg/kira_pkg.c \
     && grep -q "kira_gamemode_should_yield_ai_gpu" include/kira_gamemode.h; then
     pass "Check 50a: BlastDoor worker, statmount spawn audit, fs-verity CAS, RENAME_EXCHANGE swap, and GameMode AI-yield symbols present"
 else
@@ -2950,7 +2950,7 @@ fi
 echo ""
 echo "--- Check 55: Team 3 Wave 19 RFC-W22-T3 KiraVerifier (N12), EROFS/UKI/QEMU (X1) & Runtime Gate ---"
 if grep -q "kira_verifier_should_inject" include/kira_verifier.h \
-    && [[ -f src/kira_verifier_preload.c ]] \
+    && [[ -f src/common/kira_verifier_preload.c ]] \
     && grep -q "kira_gaming_select_sync_backend" include/kira_gaming.h \
     && grep -q "kira_wine_validate_prefix_path" include/kira_wine.h \
     && grep -q "kira_apk_is_safe_zip_entry" include/kira_apk.h \
@@ -2984,7 +2984,7 @@ if grep -q "kira_think_gate_apply" include/kira_sampler.h \
     && grep -q "kira_arg_sanitize_sink" include/kira_arg_sanitize.h \
     && grep -q "kira_cap_verify_consume" include/kira_cap_delegate.h \
     && grep -q "kira_ksym_compute_pagerank" include/kira_ksym.h \
-    && [[ -f tests/test_eval_ci.c && -f tests/fixtures/eval_golden.jsonl ]] \
+    && [[ -f tests/integration/test_eval_ci.c && -f tests/fixtures/eval_golden.jsonl ]] \
     && grep -q "kira_jsonrpc_check_depth" include/kira_jsonrpc.h \
     && grep -q "kira_models_validate_mmap_extent" include/kira_models.h \
     && grep -q "kira_vec_safe_cosine" include/kira_vec.h; then
@@ -3039,7 +3039,7 @@ if grep -q "kira_ttf_fontdoor_plan" include/kira_font_ttf.h \
     && grep -q "kira_pw_select_bt_route" include/kira_pipewire.h \
     && grep -q "kira_avrcp_volume_transport" include/kira_avrcp.h \
     && grep -q "kira_priv_ring_record" include/kira_ctl.h \
-    && ! grep -q "CAP_NET_RAW" src/kira_pipewire.c src/kira_avrcp.c; then
+    && ! grep -q "CAP_NET_RAW" src/compositor/kira_pipewire.c src/compositor/kira_avrcp.c; then
     pass "Check 58a: N21 FontDoor, Y8 SpotlightActions/Clip, Y6 PipeWire LC3/AVRCP (zero CAP_NET_RAW) & Y2 Privacy Timeline symbols present"
 else
     fail "Check 58a: Missing one or more Team 2 Wave 19 RFC-W23-T2 C11 symbols"
@@ -3089,18 +3089,18 @@ fi
 echo ""
 echo "--- Check 60: Team 3 Wave 20 RFC-W23-T3 KiraPortalFD (Y4), KiraQuotaCap (N23), GameMode EEVDF (Y1) & Runtime/ISO Gate ---"
 if grep -q "kira_portal_grant_fd" include/kira_portal_fd.h \
-    && grep -q "RESOLVE_BENEATH" src/kira_portal_fd.c \
-    && grep -q "AT_EMPTY_PATH" src/kira_portal_fd.c \
+    && grep -q "RESOLVE_BENEATH" src/runtime/core/kira_portal_fd.c \
+    && grep -q "AT_EMPTY_PATH" src/runtime/core/kira_portal_fd.c \
     && grep -q "KiraPortalPicker" shell/public/js/app_files.js \
     && grep -q "kira_fs_enforce_quota" include/kira_fs.h \
-    && grep -q "SYS_sched_setattr" src/kira_gamemode.c \
+    && grep -q "SYS_sched_setattr" src/runtime/win32/kira_gamemode.c \
     && grep -q "kira_dxvk_build_launch_env" include/kira_dxvk.h \
     && grep -q "kira_waydroid_validate_apk_bridge" include/kira_waydroid.h \
     && grep -q "kira_pwa_build_chromium_cmd" include/kira_pwa.h \
     && grep -q "kira_landlock_v6_ipc_scope_flags" include/kira_landlock.h \
     && grep -q "kira_steam_resolve_compat_verdict" include/kira_steam_compat.h \
-    && ! grep -q "fuse_main" src/kira_portal_fd.c \
-    && ! grep -q "LOOP_SET_FD" src/kira_fs.c; then
+    && ! grep -q "fuse_main" src/runtime/core/kira_portal_fd.c \
+    && ! grep -q "LOOP_SET_FD" src/compositor/kira_fs.c; then
     pass "Check 60a: Y4 KiraPortalFD, N23 KiraQuotaCap (zero FUSE/LOOP_SET_FD), Y1 GameMode EEVDF & DXVK/Waydroid/PWA/Landlock/Steam symbols present"
 else
     fail "Check 60a: Missing one or more Team 3 Wave 20 RFC-W23-T3 symbols or forbidden FUSE/loopback found"
@@ -3123,8 +3123,8 @@ echo ""
 echo "--- Check 61: Team 1 Wave 24 RFC-W24-T1 KiraRescue16K (N32), KiraTxPkg (N29), KiraNetIso (Z7) & kira_kabi612 (Z1) Gate ---"
 if grep -q "kira_rescue16k_dispatch_key" include/kira_rescue16k.h \
     && grep -q "kira_txpkg_commit_swap" include/kira_txpkg.h \
-    && grep -q "RENAME_EXCHANGE" src/kira_txpkg.c \
-    && ! grep -qi "blake3" src/kira_txpkg.c \
+    && grep -q "RENAME_EXCHANGE" src/pkg/kira_txpkg.c \
+    && ! grep -qi "blake3" src/pkg/kira_txpkg.c \
     && grep -q "kira_net_iso_build_nft_batch" include/kira_net_iso.h \
     && grep -q "kira_kabi_build_uring_cve_filter" include/kira_kabi612.h \
     && grep -q "kira_tpm2_build_pcr11_extend_cmd" include/kira_tpm2.h \
@@ -3156,7 +3156,7 @@ if grep -q "kira_wm_watchdog_tick" include/kira_wm.h \
     && grep -q "kira_wm_sensor_allowed" include/kira_wm.h \
     && grep -q "kira_frac_select_blit_filter" include/kira_wayland_frac.h \
     && grep -q "kira_blur_plan_kawase" include/kira_blur.h \
-    && grep -q "kcomp_fill_glass_wcag" src/kira_compositor.c \
+    && grep -q "kcomp_fill_glass_wcag" src/compositor/kira_compositor.c \
     && grep -q "/api/ai/stream" shell/server/kira_bridge.mjs \
     && grep -q "setWindowHangState" shell/public/js/wm.js; then
     pass "Check 62a: Z3 KiraWatchdogUX, Z6 GL_NEAREST/SpatialGlass, compositor WCAG wiring & E14 SSE/Watchdog shell symbols present"
@@ -3213,15 +3213,15 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo "--- Check 64: Team 4 RFC-W25-T4 KiraAI Cycle 5 & 4 P0/P1 Security/GC Bugfixes Gate ---"
-if grep -q "kira_uds_frame_hdr_t" src/kira_ai.c \
-    && grep -q "kira_tx_receipt_gate_t" src/kira_ai.c \
+if grep -q "kira_uds_frame_hdr_t" src/ai/kira_ai.c \
+    && grep -q "kira_tx_receipt_gate_t" src/ai/kira_ai.c \
     && grep -q "kira_sd_ctrl_t" include/kira_spec_decode.h \
     && grep -q "kira_tr_ctx_t" include/kira_spec_decode.h \
     && grep -q "KIRA_KVQ_FMT_Q8_0" include/kira_paged_kv_quant.h \
     && grep -q "kira_grammar_mask_cache_t" include/kira_schema.h \
     && grep -q "kira_side_constraint_reg_t" include/kira_prompt.h \
     && grep -q "kira_kabi_attach_uring_cve_filter" include/kira_kabi612.h \
-    && grep -q 'section(".kira_rescue")' src/kira_rescue16k.c; then
+    && grep -q 'section(".kira_rescue")' src/common/kira_rescue16k.c; then
     pass "Check 64a: E14/E8/E4/E3/E5/E7/E12 KiraAI Cycle 5 & P0/P1 seccomp/rescue16k symbols present"
 else
     fail "Check 64a: Missing one or more Team 4 RFC-W25-T4 or P0/P1 bugfix symbols"
@@ -3240,13 +3240,13 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo "--- Check 65: Team 1 RFC-W26-T1 Core Kernel & Security Hardening Gate ---"
-if [[ -f src/kira_kabi612.c ]] && grep -q "kira_kabi_lock_shstk" src/kira_kabi612.c \
-    && [[ -f src/kira_init.c ]] && grep -q "kira_bg_gate_eval" src/kira_init.c \
-    && grep -q "kira_eflsq_fence_and_advance" src/kira_init.c \
-    && [[ -f src/kira_tpm2.c ]] && grep -q "kira_tpm2_nv_promote_and_lock" src/kira_tpm2.c \
-    && [[ -f src/kira_crashpoint.c ]] && grep -q "kira_kcp_record" src/kira_crashpoint.c \
-    && [[ -f src/kira_ipc.c ]] && grep -q "kira_fastlpc_init" src/kira_ipc.c \
-    && [[ -f src/kira_dlc.c ]] && grep -q "kira_dlc_verify_erofs" src/kira_dlc.c; then
+if [[ -f src/common/kira_kabi612.c ]] && grep -q "kira_kabi_lock_shstk" src/common/kira_kabi612.c \
+    && [[ -f src/init/kira_init.c ]] && grep -q "kira_bg_gate_eval" src/init/kira_init.c \
+    && grep -q "kira_eflsq_fence_and_advance" src/init/kira_init.c \
+    && [[ -f src/common/kira_tpm2.c ]] && grep -q "kira_tpm2_nv_promote_and_lock" src/common/kira_tpm2.c \
+    && [[ -f src/common/kira_crashpoint.c ]] && grep -q "kira_kcp_record" src/common/kira_crashpoint.c \
+    && [[ -f src/common/kira_ipc.c ]] && grep -q "kira_fastlpc_init" src/common/kira_ipc.c \
+    && [[ -f src/pkg/kira_dlc.c ]] && grep -q "kira_dlc_verify_erofs" src/pkg/kira_dlc.c; then
     pass "Check 65a: RFC-W26-T1 Core Kernel & Security symbols present (kabi612/SHSTK, bg_gate/eflsq, tpm2 NV lock, crashpoint, fastlpc, dlc erofs)"
 else
     fail "Check 65a: Missing one or more RFC-W26-T1 Core Kernel & Security symbols in src/"
@@ -3288,11 +3288,11 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo "--- Check 66: Team 2 RFC-W26-T2 Kira-MTR, SecureIME, F13 A2UI & Q6 Compositor Gate ---"
-if [[ -f src/kira_theme.c ]] && grep -q "kira_mtr_publish_sealed_memfd" src/kira_theme.c \
-    && [[ -f src/kira_wayland_input_method.c ]] && grep -q "kira_ime_secure_zero" src/kira_wayland_input_method.c \
-    && [[ -f src/kira_a2ui.c ]] && grep -q "kira_a2ui_consume_nonce" src/kira_a2ui.c \
-    && [[ -f src/kira_wayland_frac.c ]] && grep -q "kira_frac_select_output_scale_hysteresis" src/kira_wayland_frac.c \
-    && [[ -f src/kira_drm_atomic_ioctl.c ]] && grep -q "async_einval_backoff" src/kira_drm_atomic_ioctl.c \
+if [[ -f src/compositor/kira_theme.c ]] && grep -q "kira_mtr_publish_sealed_memfd" src/compositor/kira_theme.c \
+    && [[ -f src/compositor/kira_wayland_input_method.c ]] && grep -q "kira_ime_secure_zero" src/compositor/kira_wayland_input_method.c \
+    && [[ -f src/compositor/kira_a2ui.c ]] && grep -q "kira_a2ui_consume_nonce" src/compositor/kira_a2ui.c \
+    && [[ -f src/compositor/kira_wayland_frac.c ]] && grep -q "kira_frac_select_output_scale_hysteresis" src/compositor/kira_wayland_frac.c \
+    && [[ -f src/compositor/kira_drm_atomic_ioctl.c ]] && grep -q "async_einval_backoff" src/compositor/kira_drm_atomic_ioctl.c \
     && [[ -f shell/server/kira_bridge.mjs ]] && grep -q "/api/theme/mtr" shell/server/kira_bridge.mjs \
     && grep -q "/api/ai/a2ui/action" shell/server/kira_bridge.mjs; then
     pass "Check 66a: RFC-W26-T2 Kira-MTR, SecureIME, F13 A2UI, Q6 hysteresis/async-backoff & bridge route symbols present"
@@ -3317,13 +3317,13 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo "--- Check 67: Team 3 RFC-W26-T3 Q1 Guard Pages, Q7 ADPF uclamp, N33 Compat Capsule & Q8 iwd Privacy Gate ---"
-if [[ -f src/kira_kabi612.c ]] && grep -q "kira_kabi_guard_install" src/kira_kabi612.c \
-    && [[ -f src/kira_gamemode.c ]] && grep -q "kira_gm_adpf_report_frame" src/kira_gamemode.c \
-    && grep -q "kira_gm_apply_uclamp" src/kira_gamemode.c \
+if [[ -f src/common/kira_kabi612.c ]] && grep -q "kira_kabi_guard_install" src/common/kira_kabi612.c \
+    && [[ -f src/runtime/win32/kira_gamemode.c ]] && grep -q "kira_gm_adpf_report_frame" src/runtime/win32/kira_gamemode.c \
+    && grep -q "kira_gm_apply_uclamp" src/runtime/win32/kira_gamemode.c \
     && [[ -f include/kira_seccomp.h ]] && grep -q "KIRA_SECCOMP_ACT_USER_NOTIF" include/kira_seccomp.h \
-    && [[ -f src/kira_compat_capsule.c ]] && grep -q "kira_compat_verify_capsule" src/kira_compat_capsule.c \
-    && grep -q "kira_compat_handle_addfd" src/kira_compat_capsule.c \
-    && [[ -f src/kira_net_iso.c ]] && grep -q "kira_net_iso_validate_iwd_privacy" src/kira_net_iso.c; then
+    && [[ -f src/runtime/core/kira_compat_capsule.c ]] && grep -q "kira_compat_verify_capsule" src/runtime/core/kira_compat_capsule.c \
+    && grep -q "kira_compat_handle_addfd" src/runtime/core/kira_compat_capsule.c \
+    && [[ -f src/common/kira_net_iso.c ]] && grep -q "kira_net_iso_validate_iwd_privacy" src/common/kira_net_iso.c; then
     pass "Check 67a: RFC-W26-T3 Q1 Guard Pages, Q7 ADPF uclamp, N33 Compat Capsule & Q8 iwd Privacy symbols present"
 else
     fail "Check 67a: Missing one or more Team 3 RFC-W26-T3 symbols in src/ or include/"
@@ -3354,16 +3354,16 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo "--- Check 68: Team 4 RFC-W26-T4 KiraAI Cycle 6 F5/F2/F3/F14/F7/F9/F13 Gate ---"
-if [[ -f src/kira_kvcache.c ]] && grep -q "kira_kvc_evict_tool_span" src/kira_kvcache.c \
-    && [[ -f src/kira_ai_sched_io.c ]] && grep -q "kira_ai_pin_pcores" src/kira_ai_sched_io.c \
-    && grep -q "kira_gguf_stream_read" src/kira_ai_sched_io.c \
-    && [[ -f src/kira_spec_decode.c ]] && grep -q "kira_sd_txgate_commit_or_rollback" src/kira_spec_decode.c \
-    && [[ -f src/kira_ssm_mamba.c ]] && grep -q "kira_ssm_state_copy" src/kira_ssm_mamba.c \
-    && [[ -f src/kira_ifc.c ]] && grep -q "kira_ifc_check_sink" src/kira_ifc.c \
-    && grep -q "kira_ifc_declassify" src/kira_ifc.c \
-    && [[ -f src/kira_rag_index.c ]] && grep -q "kira_rag_adaptive_wrrf" src/kira_rag_index.c \
-    && [[ -f src/kira_ai.c ]] && grep -q "KIRA_UDS_FRAME_STEER" src/kira_ai.c \
-    && grep -q "KIRA_UDS_FRAME_A2UI" src/kira_ai.c; then
+if [[ -f src/ai/kira_kvcache.c ]] && grep -q "kira_kvc_evict_tool_span" src/ai/kira_kvcache.c \
+    && [[ -f src/ai/kira_ai_sched_io.c ]] && grep -q "kira_ai_pin_pcores" src/ai/kira_ai_sched_io.c \
+    && grep -q "kira_gguf_stream_read" src/ai/kira_ai_sched_io.c \
+    && [[ -f src/ai/kira_spec_decode.c ]] && grep -q "kira_sd_txgate_commit_or_rollback" src/ai/kira_spec_decode.c \
+    && [[ -f src/ai/kira_ssm_mamba.c ]] && grep -q "kira_ssm_state_copy" src/ai/kira_ssm_mamba.c \
+    && [[ -f src/ai/kira_ifc.c ]] && grep -q "kira_ifc_check_sink" src/ai/kira_ifc.c \
+    && grep -q "kira_ifc_declassify" src/ai/kira_ifc.c \
+    && [[ -f src/ai/kira_rag_index.c ]] && grep -q "kira_rag_adaptive_wrrf" src/ai/kira_rag_index.c \
+    && [[ -f src/ai/kira_ai.c ]] && grep -q "KIRA_UDS_FRAME_STEER" src/ai/kira_ai.c \
+    && grep -q "KIRA_UDS_FRAME_A2UI" src/ai/kira_ai.c; then
     pass "Check 68a: RFC-W26-T4 KiraAI Cycle 6 F5/F2/F3/F14/F7/F9/F13 symbols present"
 else
     fail "Check 68a: Missing one or more Team 4 RFC-W26-T4 KiraAI Cycle 6 symbols in src/"
@@ -3393,15 +3393,15 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo "--- Check 69: Team 1 RFC-W27-T1 Core Kernel-Boundary, PID-1 Init, Security & CLI ---"
-if [[ -f src/kira_txpkg.c ]] && grep -q "kira_txpkg_train_save" src/kira_txpkg.c \
-    && [[ -f src/kira_init.c ]] && grep -q "kira_trainguard_verify_ready_cred" src/kira_init.c \
-    && grep -q "kira_init_emergency_exchange_train" src/kira_init.c \
-    && [[ -f src/kira_elf.c ]] && grep -q "kira_elf_check_16k_compat_buf" src/kira_elf.c \
-    && [[ -f src/kira_dlc.c ]] && grep -q "kira_dlc_v2_validate_desc" src/kira_dlc.c \
-    && [[ -f src/kira_thermal_router.c ]] && grep -q "kira_thermal_eval_sustain_state" src/kira_thermal_router.c \
-    && [[ -f src/kira_kabi612.c ]] && grep -q "kira_kabi_build_uring_enosys_filter" src/kira_kabi612.c \
-    && [[ -f src/kira_csrdv.c ]] && grep -q "kira_csrdv_redact_text" src/kira_csrdv.c \
-    && [[ -f src/kira_empop.c ]] && grep -q "kira_empop_verify_and_seal_memfd" src/kira_empop.c; then
+if [[ -f src/pkg/kira_txpkg.c ]] && grep -q "kira_txpkg_train_save" src/pkg/kira_txpkg.c \
+    && [[ -f src/init/kira_init.c ]] && grep -q "kira_trainguard_verify_ready_cred" src/init/kira_init.c \
+    && grep -q "kira_init_emergency_exchange_train" src/init/kira_init.c \
+    && [[ -f src/common/kira_elf.c ]] && grep -q "kira_elf_check_16k_compat_buf" src/common/kira_elf.c \
+    && [[ -f src/pkg/kira_dlc.c ]] && grep -q "kira_dlc_v2_validate_desc" src/pkg/kira_dlc.c \
+    && [[ -f src/common/kira_thermal_router.c ]] && grep -q "kira_thermal_eval_sustain_state" src/common/kira_thermal_router.c \
+    && [[ -f src/common/kira_kabi612.c ]] && grep -q "kira_kabi_build_uring_enosys_filter" src/common/kira_kabi612.c \
+    && [[ -f src/ctl/kira_csrdv.c ]] && grep -q "kira_csrdv_redact_text" src/ctl/kira_csrdv.c \
+    && [[ -f src/ctl/kira_empop.c ]] && grep -q "kira_empop_verify_and_seal_memfd" src/ctl/kira_empop.c; then
     pass "Check 69a: RFC-W27-T1 Core Kernel-Boundary, PID-1 Init, Security & CLI symbols present"
 else
     fail "Check 69a: Missing one or more Team 1 RFC-W27-T1 symbols in src/"
@@ -3436,14 +3436,14 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo "--- Check 71: Team 2 RFC-W27-T2 Kira-Akshara, AmbientDrop/IntentGate, Thermal Blur-Shed, K7 Salvage & Live Shell ---"
-if [[ -f src/kira_nls.c ]] && grep -q "kira_nls_sec_skeleton" src/kira_nls.c \
-    && grep -q "kira_nls_dual_key" src/kira_nls.c \
-    && [[ -f src/kira_ambient_drop.c ]] && grep -q "kira_wldnd_validate_origin_mime" src/kira_ambient_drop.c \
-    && grep -q "kira_intent_gate_sign" src/kira_ambient_drop.c \
-    && [[ -f src/kira_blur.c ]] && grep -q "kira_blur_effective_opaque" src/kira_blur.c \
-    && [[ -f src/kira_damage.c ]] && grep -q "kira_damage_build_drm_clips" src/kira_damage.c \
-    && grep -q "kira_damage_can_gpu_sleep" src/kira_damage.c \
-    && [[ -f src/kira_anim.c ]] && grep -q "kira_spring_q16_step" src/kira_anim.c \
+if [[ -f src/common/kira_nls.c ]] && grep -q "kira_nls_sec_skeleton" src/common/kira_nls.c \
+    && grep -q "kira_nls_dual_key" src/common/kira_nls.c \
+    && [[ -f src/common/kira_ambient_drop.c ]] && grep -q "kira_wldnd_validate_origin_mime" src/common/kira_ambient_drop.c \
+    && grep -q "kira_intent_gate_sign" src/common/kira_ambient_drop.c \
+    && [[ -f src/compositor/kira_blur.c ]] && grep -q "kira_blur_effective_opaque" src/compositor/kira_blur.c \
+    && [[ -f src/compositor/kira_damage.c ]] && grep -q "kira_damage_build_drm_clips" src/compositor/kira_damage.c \
+    && grep -q "kira_damage_can_gpu_sleep" src/compositor/kira_damage.c \
+    && [[ -f src/compositor/kira_anim.c ]] && grep -q "kira_spring_q16_step" src/compositor/kira_anim.c \
     && [[ -f shell/server/kira_bridge.mjs ]] && grep -q "/api/system/w27-status" shell/server/kira_bridge.mjs \
     && grep -q "/api/glass/policy" shell/server/kira_bridge.mjs; then
     pass "Check 71a: RFC-W27-T2 Kira-Akshara, AmbientDrop/IntentGate, Thermal Blur-Shed, K7 Salvage & Live Shell symbols present"
@@ -3474,18 +3474,18 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo "--- Check 72: Team 3 RFC-W27-T3 Universal Runtime, HorizonDNS, ActMap, FHR Ring & SecCtx Gate ---"
-if [[ -f src/kira_horizon_dns.c ]] && grep -q "kira_horizon_resolve" src/kira_horizon_dns.c \
-    && grep -q "kira_horizon_is_rebinding_ip" src/kira_horizon_dns.c \
-    && [[ -f src/kira_compat_capsule.c ]] && grep -q "kira_actmap_verify_and_seal_memfd" src/kira_compat_capsule.c \
-    && [[ -f src/kira_fhr_ring.c ]] && grep -q "kira_fhr_ring_create" src/kira_fhr_ring.c \
-    && grep -q "kira_fhr_ring_emit_focus_neutral" src/kira_fhr_ring.c \
-    && [[ -f src/kira_portal_fd.c ]] && grep -q "kira_portal_register_secctx" src/kira_portal_fd.c \
-    && [[ -f src/kira_seccomp.c ]] && grep -q "kira_seccomp_uring_policy_for_profile" src/kira_seccomp.c \
-    && [[ -f src/kira_run.c ]] && grep -q "kira_kabi_close_inherited_fds" src/kira_run.c \
-    && ! grep -q "KiraDataVault" src/kira_run.c; then
+if [[ -f src/runtime/core/kira_horizon_dns.c ]] && grep -q "kira_horizon_resolve" src/runtime/core/kira_horizon_dns.c \
+    && grep -q "kira_horizon_is_rebinding_ip" src/runtime/core/kira_horizon_dns.c \
+    && [[ -f src/runtime/core/kira_compat_capsule.c ]] && grep -q "kira_actmap_verify_and_seal_memfd" src/runtime/core/kira_compat_capsule.c \
+    && [[ -f src/runtime/core/kira_fhr_ring.c ]] && grep -q "kira_fhr_ring_create" src/runtime/core/kira_fhr_ring.c \
+    && grep -q "kira_fhr_ring_emit_focus_neutral" src/runtime/core/kira_fhr_ring.c \
+    && [[ -f src/runtime/core/kira_portal_fd.c ]] && grep -q "kira_portal_register_secctx" src/runtime/core/kira_portal_fd.c \
+    && [[ -f src/runtime/core/kira_seccomp.c ]] && grep -q "kira_seccomp_uring_policy_for_profile" src/runtime/core/kira_seccomp.c \
+    && [[ -f src/runtime/core/kira_run.c ]] && grep -q "kira_kabi_close_inherited_fds" src/runtime/core/kira_run.c \
+    && ! grep -q "KiraDataVault" src/runtime/core/kira_run.c; then
     pass "Check 72a: RFC-W27-T3 Universal Runtime, HorizonDNS, ActMap, FHR Ring, SecCtx & KABI symbols present with zero KiraDataVault bloat"
 else
-    fail "Check 72a: Missing one or more Team 3 RFC-W27-T3 symbols in src/ or KiraDataVault bloat detected in src/kira_run.c"
+    fail "Check 72a: Missing one or more Team 3 RFC-W27-T3 symbols in src/ or KiraDataVault bloat detected in src/runtime/core/kira_run.c"
 fi
 
 r72_self_rc=0
@@ -3525,14 +3525,14 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo "--- Check 73: Team 4 RFC-W27-T4 KiraAI Cycle 7 G7/G11/G6/G14/G1/G8/K8 Gate ---"
-if [[ -f src/kira_skill_cfi.c ]] && grep -q "kira_skill_cfi_check" src/kira_skill_cfi.c \
-    && [[ -f src/kira_kvcache.c ]] && grep -q "kira_kvguard_teardown_page" src/kira_kvcache.c \
-    && [[ -f src/kira_fastpath_bi.c ]] && grep -q "kira_fastpath_bi_eval" src/kira_fastpath_bi.c \
-    && [[ -f src/kira_quant_iq4.c ]] && grep -q "kira_iq4_nl_dot_q8" src/kira_quant_iq4.c \
-    && [[ -f src/kira_tripwire.c ]] && grep -q "kira_tripwire_check_egress" src/kira_tripwire.c \
-    && [[ -f src/kira_ifc.c ]] && grep -q "kira_ifc_verify_intent_approval" src/kira_ifc.c \
+if [[ -f src/ai/kira_skill_cfi.c ]] && grep -q "kira_skill_cfi_check" src/ai/kira_skill_cfi.c \
+    && [[ -f src/ai/kira_kvcache.c ]] && grep -q "kira_kvguard_teardown_page" src/ai/kira_kvcache.c \
+    && [[ -f src/ai/kira_fastpath_bi.c ]] && grep -q "kira_fastpath_bi_eval" src/ai/kira_fastpath_bi.c \
+    && [[ -f src/ai/kira_quant_iq4.c ]] && grep -q "kira_iq4_nl_dot_q8" src/ai/kira_quant_iq4.c \
+    && [[ -f src/ai/kira_tripwire.c ]] && grep -q "kira_tripwire_check_egress" src/ai/kira_tripwire.c \
+    && [[ -f src/ai/kira_ifc.c ]] && grep -q "kira_ifc_verify_intent_approval" src/ai/kira_ifc.c \
     && [[ -f include/kira_fastpath_bi.h ]] \
-    && ! grep -Eq '^[[:space:]]*(typedef[[:space:]]+)?enum([[:space:]]+[A-Za-z_][A-Za-z0-9_]*)?[[:space:]]*:' include/kira_fastpath_bi.h src/kira_fastpath_bi.c; then
+    && ! grep -Eq '^[[:space:]]*(typedef[[:space:]]+)?enum([[:space:]]+[A-Za-z_][A-Za-z0-9_]*)?[[:space:]]*:' include/kira_fastpath_bi.h src/ai/kira_fastpath_bi.c; then
     pass "Check 73a: RFC-W27-T4 KiraAI Cycle 7 symbols present (SkillCFI, KVGuard, FastPathBI, IQ4_NL, Tripwire, IFC) with zero C23 enum : syntax"
 else
     fail "Check 73a: Missing one or more Team 4 RFC-W27-T4 symbols in src/ or C23 enum : syntax detected in kira_fastpath_bi"
@@ -3576,11 +3576,11 @@ fi
 # ------------------------------------------------------------------------------
 # Check 75: Team 2 RFC-W28-T2 L2 wp_fifo_v1/Session-Lock/PipeWire + L7 ExposeMica + Live Shell
 # ------------------------------------------------------------------------------
-if grep -q "kira_fifo_commit_frame" src/kira_wl_fifo_lock.c \
-    && grep -q "kira_slock_screencopy_allowed" src/kira_wl_fifo_lock.c \
-    && grep -q "kira_pw_quantum_for_mode" src/kira_wl_fifo_lock.c \
-    && grep -q "kira_expose_pack_grid" src/kira_expose_mica.c \
-    && grep -q "kira_mica_sample_oneshot" src/kira_expose_mica.c \
+if grep -q "kira_fifo_commit_frame" src/compositor/kira_wl_fifo_lock.c \
+    && grep -q "kira_slock_screencopy_allowed" src/compositor/kira_wl_fifo_lock.c \
+    && grep -q "kira_pw_quantum_for_mode" src/compositor/kira_wl_fifo_lock.c \
+    && grep -q "kira_expose_pack_grid" src/compositor/kira_expose_mica.c \
+    && grep -q "kira_mica_sample_oneshot" src/compositor/kira_expose_mica.c \
     && grep -q "/api/compositor/w28-status" shell/server/kira_bridge.mjs; then
     pass "Check 75a: RFC-W28-T2 L2 (wp_fifo_v1, ext-session-lock-v1, PipeWire quantum), L7 (ExposeMica) & bridge symbols present"
 else
@@ -3602,11 +3602,11 @@ fi
 # ------------------------------------------------------------------------------
 # Check 76: Team 3 RFC-W28-T3 L5 Waydroid 0-MiB/ART .dm + L6 PWA fscrypt v2 + L4 MTE + Scripts
 # ------------------------------------------------------------------------------
-if grep -q "kira_wd_plan_zero_idle_teardown" src/kira_waydroid.c \
-    && grep -q "kira_wd_probe_binderfs" src/kira_waydroid.c \
-    && grep -q "kira_art_validate_dm_profile" src/kira_android_art.c \
-    && grep -q "kira_pwa_probe_fscrypt_v2" src/kira_pwa.c \
-    && grep -q "kira_kabi_enable_mte_sync" src/kira_kabi612.c; then
+if grep -q "kira_wd_plan_zero_idle_teardown" src/runtime/android/kira_waydroid.c \
+    && grep -q "kira_wd_probe_binderfs" src/runtime/android/kira_waydroid.c \
+    && grep -q "kira_art_validate_dm_profile" src/runtime/android/kira_android_art.c \
+    && grep -q "kira_pwa_probe_fscrypt_v2" src/runtime/core/kira_pwa.c \
+    && grep -q "kira_kabi_enable_mte_sync" src/common/kira_kabi612.c; then
     pass "Check 76a: RFC-W28-T3 L5 (Waydroid 0-MiB + ART .dm), L6 (PWA fscrypt v2) & L4 (MTE) symbols present"
 else
     fail "Check 76a: RFC-W28-T3 symbols missing"
@@ -3627,11 +3627,11 @@ fi
 # ------------------------------------------------------------------------------
 # Check 77: Team 4 RFC-W28-T4 H7 ManifestPin + H2 GGUF ShardWin + L8 UndoWAL + H3 MicroTree
 # ------------------------------------------------------------------------------
-if grep -q "kira_manifest_pin_verify" src/kira_skill_cfi.c \
-    && grep -q "kira_gguf_shard_win_slide" src/kira_gguf.c \
-    && grep -q "kira_undo_rollback_file_move" src/kira_undo_wal.c \
-    && grep -q "kira_recall_allow_path" src/kira_undo_wal.c \
-    && grep -q "kira_sd_mtree_verify" src/kira_spec_decode.c; then
+if grep -q "kira_manifest_pin_verify" src/ai/kira_skill_cfi.c \
+    && grep -q "kira_gguf_shard_win_slide" src/ai/kira_gguf.c \
+    && grep -q "kira_undo_rollback_file_move" src/ai/kira_undo_wal.c \
+    && grep -q "kira_recall_allow_path" src/ai/kira_undo_wal.c \
+    && grep -q "kira_sd_mtree_verify" src/ai/kira_spec_decode.c; then
     pass "Check 77a: RFC-W28-T4 H7 (ManifestPin), H2 (GGUF ShardWin), L8 (UndoWAL/Recall) & H3 (MicroTree) symbols present"
 else
     fail "Check 77a: RFC-W28-T4 symbols missing"
@@ -3650,14 +3650,14 @@ fi
 # ------------------------------------------------------------------------------
 # Check 78: Team 1 RFC-W29-T1 P1-x32/CapDebit + N68 VisiTrim + M1 ScopeSeal
 # ------------------------------------------------------------------------------
-if grep -q "KIRA_X32_SYSCALL_BIT" src/kira_kabi612.c \
-    && grep -q "kira_kabi_pidfd_record_exit" src/kira_kabi612.c \
-    && grep -q "kira_cap_delegate_w29_selftest" src/kira_cap_delegate.c \
-    && grep -q "kira_vis_shm_create_sealed" src/kira_visitrim.c \
-    && grep -q "kira_vis_trim_pid_advise" src/kira_visitrim.c \
+if grep -q "KIRA_X32_SYSCALL_BIT" src/common/kira_kabi612.c \
+    && grep -q "kira_kabi_pidfd_record_exit" src/common/kira_kabi612.c \
+    && grep -q "kira_cap_delegate_w29_selftest" src/ai/kira_cap_delegate.c \
+    && grep -q "kira_vis_shm_create_sealed" src/common/kira_visitrim.c \
+    && grep -q "kira_vis_trim_pid_advise" src/common/kira_visitrim.c \
     && grep -q "KIRA_LL_ABI_V9" include/kira_landlock.h \
-    && grep -q "kira_ns_mount_idmap_beneath" src/kira_ns.c \
-    && grep -q "MADV_WIPEONFORK" src/kira_mglru_psi.c \
+    && grep -q "kira_ns_mount_idmap_beneath" src/runtime/core/kira_ns.c \
+    && grep -q "MADV_WIPEONFORK" src/common/kira_mglru_psi.c \
     && ! nm build/kira-init 2>/dev/null | grep -q "userfaultfd"; then
     pass "Check 78a: RFC-W29-T1 P1 (x32/cap-debit), N68 (VisiTrim), M1 (Landlock v9/idmap) & L1 (WIPEONFORK) symbols verified"
 else
@@ -3675,14 +3675,14 @@ fi
 # ------------------------------------------------------------------------------
 # Check 79: Team 2 RFC-W29-T2 N63 ScanoutArk + M2 Consent/Dialog/Warp + M8 AI-Shell + Bridge P1
 # ------------------------------------------------------------------------------
-if grep -q "kira_scanout_ark_selftest" src/kira_scanout_ark.c \
-    && grep -q "kira_uevent_extract_drm_wedge" src/kira_uevent.c \
-    && grep -q "kira_ext_capture_authorize" src/kira_wayland_screencopy.c \
-    && grep -q "kira_xdg_dialog_set_modal" src/kira_wayland_xdg.c \
-    && grep -q "kira_seat_warp_pointer" src/kira_wayland_seat.c \
-    && grep -q "kira_aishell_apply_diff_with_wal" src/kira_ai_shell_gate.c \
+if grep -q "kira_scanout_ark_selftest" src/compositor/kira_scanout_ark.c \
+    && grep -q "kira_uevent_extract_drm_wedge" src/init/kira_uevent.c \
+    && grep -q "kira_ext_capture_authorize" src/compositor/kira_wayland_screencopy.c \
+    && grep -q "kira_xdg_dialog_set_modal" src/compositor/kira_wayland_xdg.c \
+    && grep -q "kira_seat_warp_pointer" src/compositor/kira_wayland_seat.c \
+    && grep -q "kira_aishell_apply_diff_with_wal" src/compositor/kira_ai_shell_gate.c \
     && ! grep -q "/tmp/kira_bridge_audit.jsonl" shell/server/kira_bridge.mjs \
-    && ! grep -qiE "auracast|midi2_ump" src/kira_wayland_screencopy.c; then
+    && ! grep -qiE "auracast|midi2_ump" src/compositor/kira_wayland_screencopy.c; then
     pass "Check 79a: RFC-W29-T2 N63 (ScanoutArk), M2 (HMAC/Dialog/Warp), M8 (AI-Shell Gate) & zero /tmp audit fallback verified"
 else
     fail "Check 79a: RFC-W29-T2 symbols missing or forbidden /tmp audit / Auracast found"
@@ -3702,11 +3702,11 @@ fi
 # ------------------------------------------------------------------------------
 # Check 80: Team 3 RFC-W29-T3 M4 BlastDoor/JetFuel + M5 BinderCtl/Freeform + ISO/Runtime Scripts
 # ------------------------------------------------------------------------------
-if grep -q "kira_blastdoor_prot_exec_w29_selftest" src/kira_run.c \
-    && grep -q "kira_jetfuel_w29_selftest" src/kira_run.c \
-    && grep -q "kira_wd_binder_ctl_add" src/kira_waydroid.c \
-    && grep -q "kira_seat_flush_held_keys" src/kira_wayland_seat.c \
-    && grep -q "kira_gaming_validate_shader_cache_path" src/kira_gaming.c \
+if grep -q "kira_blastdoor_prot_exec_w29_selftest" src/runtime/core/kira_run.c \
+    && grep -q "kira_jetfuel_w29_selftest" src/runtime/core/kira_run.c \
+    && grep -q "kira_wd_binder_ctl_add" src/runtime/android/kira_waydroid.c \
+    && grep -q "kira_seat_flush_held_keys" src/compositor/kira_wayland_seat.c \
+    && grep -q "kira_gaming_validate_shader_cache_path" src/runtime/win32/kira_gaming.c \
     && grep -q "assert_safe_target_dir" scripts/kira-build-iso.sh; then
     pass "Check 80a: RFC-W29-T3 M4 (BlastDoor PROT_EXEC + 15m Jet-Fuel), M5 (BINDER_CTL_ADD + Freeform flush) & ISO guards verified"
 else
@@ -3728,13 +3728,13 @@ fi
 # ------------------------------------------------------------------------------
 # Check 81: Team 4 RFC-W29-T4 I2 GGUF-ZC + I12 LoopBreaker + I8 TaintSlot + I1 MXFP4 + M8 Diff-WAL
 # ------------------------------------------------------------------------------
-if grep -q "kira_gguf_zc_open_fd" src/kira_gguf.c \
-    && grep -q "kira_lb_spend_step" src/kira_loop_breaker.c \
-    && grep -q "kira_taint_slot_expand_once" src/kira_ifc.c \
-    && grep -q "kira_quant_mxfp4_dot_row" src/kira_quant_iq4.c \
-    && grep -q "kira_m8_apply_diff_with_wal" src/kira_undo_wal.c \
-    && grep -q "kira_output_guard_sanitize_bidi_and_ansi" src/kira_output_guard.c \
-    && grep -q "kira_arg_reject_control_and_traversal" src/kira_arg_sanitize.c; then
+if grep -q "kira_gguf_zc_open_fd" src/ai/kira_gguf.c \
+    && grep -q "kira_lb_spend_step" src/ai/kira_loop_breaker.c \
+    && grep -q "kira_taint_slot_expand_once" src/ai/kira_ifc.c \
+    && grep -q "kira_quant_mxfp4_dot_row" src/ai/kira_quant_iq4.c \
+    && grep -q "kira_m8_apply_diff_with_wal" src/ai/kira_undo_wal.c \
+    && grep -q "kira_output_guard_sanitize_bidi_and_ansi" src/ai/kira_output_guard.c \
+    && grep -q "kira_arg_reject_control_and_traversal" src/ai/kira_arg_sanitize.c; then
     pass "Check 81a: RFC-W29-T4 I2 (GGUF-ZC), I12 (LoopBreaker), I8 (TaintSlot), I1 (MXFP4), M8 (Diff-WAL) & guards verified"
 else
     fail "Check 81a: RFC-W29-T4 symbols missing"
@@ -3752,20 +3752,20 @@ fi
 # ------------------------------------------------------------------------------
 # Check 82: Team 1 RFC-W30-T1 N71 ObjPin + N69 MountArk + P1 MDWE/PIDFD + P6 FEC-Probe + Audit Fixes
 # ------------------------------------------------------------------------------
-if grep -q "kira_objpin_capture_fd" src/kira_fs_atomic.c \
-    && grep -q "kira_objpin_heal_in_dir" src/kira_fs_atomic.c \
-    && grep -q "kira_mountark_w30_selftest" src/kira_quorum_probe.c \
-    && grep -q "kira_ns_mountark_attach" src/kira_ns.c \
-    && grep -q "kira_ns_mountark_tombstone_swap" src/kira_ns.c \
-    && ! grep -q "open_tree_attr" src/kira_ns.c \
-    && grep -q "kira_kabi_mdwe_harden_self" src/kira_kabi612.c \
-    && grep -q "kira_kabi_pidfd_reap_safe" src/kira_kabi612.c \
-    && grep -q "kira_fec_probe" src/kira_ctl_main.c \
-    && grep -q "CLOCK_BOOTTIME" src/kira_init.c \
-    && grep -q "atomic_exchange_explicit" src/kira_crash.c \
-    && grep -q "kira_charge_apply_thresholds_ordered" src/kira_charge.c \
-    && grep -q "section(\".kira_rescue\"), used" src/kira_rescue16k.c \
-    && grep -q "rb_live_sha" src/kira_pkg.c; then
+if grep -q "kira_objpin_capture_fd" src/common/kira_fs_atomic.c \
+    && grep -q "kira_objpin_heal_in_dir" src/common/kira_fs_atomic.c \
+    && grep -q "kira_mountark_w30_selftest" src/common/kira_quorum_probe.c \
+    && grep -q "kira_ns_mountark_attach" src/runtime/core/kira_ns.c \
+    && grep -q "kira_ns_mountark_tombstone_swap" src/runtime/core/kira_ns.c \
+    && ! grep -q "open_tree_attr" src/runtime/core/kira_ns.c \
+    && grep -q "kira_kabi_mdwe_harden_self" src/common/kira_kabi612.c \
+    && grep -q "kira_kabi_pidfd_reap_safe" src/common/kira_kabi612.c \
+    && grep -q "kira_fec_probe" src/ctl/kira_ctl_main.c \
+    && grep -q "CLOCK_BOOTTIME" src/init/kira_init.c \
+    && grep -q "atomic_exchange_explicit" src/common/kira_crash.c \
+    && grep -q "kira_charge_apply_thresholds_ordered" src/init/kira_charge.c \
+    && grep -q "section(\".kira_rescue\"), used" src/common/kira_rescue16k.c \
+    && grep -q "rb_live_sha" src/pkg/kira_pkg.c; then
     pass "Check 82a: RFC-W30-T1 N71 (ObjPin), N69 (MountArk), P1 (MDWE/PIDFD), P6 (FEC-Probe), 3 live bugs & CAS/rollback SHA-256 fixes verified"
 else
     fail "Check 82a: RFC-W30-T1 symbols missing or forbidden open_tree_attr found"
@@ -3789,13 +3789,13 @@ fi
 # ------------------------------------------------------------------------------
 # Check 83: Team 2 RFC-W30-T2 P7 Spatial Strip + Dual-Ring Focus + J13 kira_md_stream + P8 MicMute Pill
 # ------------------------------------------------------------------------------
-if grep -q "kira_strip_attach" src/kira_spatial_strip.c \
-    && grep -q "kira_focus_ring_resolve" src/kira_spatial_strip.c \
-    && grep -q "ksdf_draw_rrect_stroke_aa" src/kira_sdf_gfx.c \
-    && grep -q "kira_md_stream_feed" src/kira_md.c \
-    && grep -q "kira_md_stream_feed" src/kira_chat_ui.c \
-    && grep -q "kira_ptt_probe_micmute_ro" src/kira_compositor.c \
-    && ! grep -qiE "ext_background_effect_v1|pipewire_aec_shim" src/kira_compositor.c src/kira_spatial_strip.c; then
+if grep -q "kira_strip_attach" src/compositor/kira_spatial_strip.c \
+    && grep -q "kira_focus_ring_resolve" src/compositor/kira_spatial_strip.c \
+    && grep -q "ksdf_draw_rrect_stroke_aa" src/compositor/kira_sdf_gfx.c \
+    && grep -q "kira_md_stream_feed" src/ai/kira_md.c \
+    && grep -q "kira_md_stream_feed" src/ai/kira_chat_ui.c \
+    && grep -q "kira_ptt_probe_micmute_ro" src/compositor/kira_compositor.c \
+    && ! grep -qiE "ext_background_effect_v1|pipewire_aec_shim" src/compositor/kira_compositor.c src/compositor/kira_spatial_strip.c; then
     pass "Check 83a: RFC-W30-T2 P7 (Spatial Strip + Dual-Ring), J13 (kira_md_stream wired to chat_ui), P8 (micmute pill) & exclusions verified"
 else
     fail "Check 83a: RFC-W30-T2 symbols missing or forbidden exclusion found"
@@ -3825,17 +3825,17 @@ fi
 # ------------------------------------------------------------------------------
 # Check 84: Team 3 RFC-W30-T3 P5 Scoped URI-FD Media Picker + PSI-v2 Readahead + P1 futex_waitv + Runtime/ISO --w30-check
 # ------------------------------------------------------------------------------
-if grep -q "kira_picker_mint_uri" src/kira_portal_fd.c \
-    && grep -q "kira_picker_redeem_fd" src/kira_portal_fd.c \
-    && grep -q "SO_PEERCRED" src/kira_portal_fd.c \
+if grep -q "kira_picker_mint_uri" src/runtime/core/kira_portal_fd.c \
+    && grep -q "kira_picker_redeem_fd" src/runtime/core/kira_portal_fd.c \
+    && grep -q "SO_PEERCRED" src/runtime/core/kira_portal_fd.c \
     && grep -q "kira_psi_classify_bp" include/kira_mglru_psi.h \
-    && grep -q "kira_wd_probe_psi_mem" src/kira_waydroid.c \
-    && grep -q "kira_wd_prefetch_profile" src/kira_waydroid.c \
-    && grep -q "kira_gaming_probe_futex_waitv" src/kira_gaming.c \
-    && grep -q "kira_gaming_futex_waitv_bounded" src/kira_gaming.c \
-    && grep -q -- "--w30-selftest" src/kira_run.c \
+    && grep -q "kira_wd_probe_psi_mem" src/runtime/android/kira_waydroid.c \
+    && grep -q "kira_wd_prefetch_profile" src/runtime/android/kira_waydroid.c \
+    && grep -q "kira_gaming_probe_futex_waitv" src/runtime/win32/kira_gaming.c \
+    && grep -q "kira_gaming_futex_waitv_bounded" src/runtime/win32/kira_gaming.c \
+    && grep -q -- "--w30-selftest" src/runtime/core/kira_run.c \
     && ! grep -q "kira_mglru_psi.c" <(grep -A 5 "^build/kira-run:" Makefile) \
-    && ! grep -q "KiraLockVault" src/kira_portal_fd.c src/kira_waydroid.c src/kira_gaming.c src/kira_run.c; then
+    && ! grep -q "KiraLockVault" src/runtime/core/kira_portal_fd.c src/runtime/android/kira_waydroid.c src/runtime/win32/kira_gaming.c src/runtime/core/kira_run.c; then
     pass "Check 84a: RFC-W30-T3 P5 (Scoped URI-FD Picker + PSI-v2 Readahead), P1 (futex_waitv), zero-bloat linkage & exclusions verified"
 else
     fail "Check 84a: RFC-W30-T3 symbols missing or forbidden linkage/exclusion found"
@@ -3865,15 +3865,15 @@ fi
 # ------------------------------------------------------------------------------
 # Check 85: Team 4 RFC-W30-T4 J4 Zero-Alloc Sampler + J6 YaRN RoPE + J3 MTree Prob + J7 MCP OriginGuard + Audit Fixes
 # ------------------------------------------------------------------------------
-if grep -q "kira_sampler_sample_zeroalloc" src/kira_sampler.c \
-    && grep -q "kira_rope_yarn_apply" src/kira_rope.c \
-    && grep -q "kira_sd_mtree_verify_prob" src/kira_spec_decode.c \
-    && grep -q "kira_mcp_origin_check_dispatch" src/kira_skill_cfi.c \
-    && grep -q "kira_mcp_origin_check_dispatch" src/kira_ai.c \
-    && grep -q "AUDIT_ARCH_X86_64" src/kira_seccomp.c \
-    && grep -q "sealed_ro" src/kira_gguf.c \
-    && grep -q "__ATOMIC_RELEASE" src/kira_ipc.c \
-    && grep -q "O_NONBLOCK" src/kira_portal_fd.c; then
+if grep -q "kira_sampler_sample_zeroalloc" src/ai/kira_sampler.c \
+    && grep -q "kira_rope_yarn_apply" src/ai/kira_rope.c \
+    && grep -q "kira_sd_mtree_verify_prob" src/ai/kira_spec_decode.c \
+    && grep -q "kira_mcp_origin_check_dispatch" src/ai/kira_skill_cfi.c \
+    && grep -q "kira_mcp_origin_check_dispatch" src/ai/kira_ai.c \
+    && grep -q "AUDIT_ARCH_X86_64" src/runtime/core/kira_seccomp.c \
+    && grep -q "sealed_ro" src/ai/kira_gguf.c \
+    && grep -q "__ATOMIC_RELEASE" src/common/kira_ipc.c \
+    && grep -q "O_NONBLOCK" src/runtime/core/kira_portal_fd.c; then
     pass "Check 85a: RFC-W30-T4 J4 (Zero-Alloc Sampler), J6 (YaRN RoPE), J3 (MTree Prob), J7 (MCP OriginGuard) & P0/P1 audit fixes verified"
 else
     fail "Check 85a: RFC-W30-T4 symbols or audit fixes missing"
@@ -3903,14 +3903,14 @@ w31_t1_init_nm="$(nm build/kira-init 2>&1 || true)"
 w31_t1_ai_ldd="$(ldd build/kira-ai 2>&1 || true)"
 
 if [[ -n "$w31_t1_init_rule" ]] \
-    && [[ "$w31_t1_init_rule" != *'src/kira_seccomp.c'* && "$w31_t1_init_rule" != *'src/kira_power.c'* ]] \
+    && [[ "$w31_t1_init_rule" != *'src/runtime/core/kira_seccomp.c'* && "$w31_t1_init_rule" != *'src/compositor/kira_power.c'* ]] \
     && [[ -x build/kira-init ]] \
     && ! grep -qE 'kira_seccomp_apply|kira_power_' <<< "$w31_t1_init_nm" \
-    && [[ -f src/kira_depfence.c && -f src/kira_pnparb.c && -f src/kira_seccomp_audit.c && -f src/kira_scx_watch.c ]] \
-    && [[ "$w31_t1_init_rule" == *'src/kira_depfence.c'* ]] \
-    && [[ "$w31_t1_init_rule" == *'src/kira_pnparb.c'* ]] \
-    && [[ "$w31_t1_init_rule" == *'src/kira_seccomp_audit.c'* ]] \
-    && [[ "${w31_t1_init_rule}"$'\n'"${w31_t1_ctl_rule}" == *'src/kira_scx_watch.c'* ]] \
+    && [[ -f src/init/kira_depfence.c && -f src/init/kira_pnparb.c && -f src/init/kira_seccomp_audit.c && -f src/ctl/kira_scx_watch.c ]] \
+    && [[ "$w31_t1_init_rule" == *'src/init/kira_depfence.c'* ]] \
+    && [[ "$w31_t1_init_rule" == *'src/init/kira_pnparb.c'* ]] \
+    && [[ "$w31_t1_init_rule" == *'src/init/kira_seccomp_audit.c'* ]] \
+    && [[ "${w31_t1_init_rule}"$'\n'"${w31_t1_ctl_rule}" == *'src/ctl/kira_scx_watch.c'* ]] \
     && [[ -x build/kira-ai && "$w31_t1_ai_ldd" != *'libllama'* && "$w31_t1_ai_ldd" != *'libstdc++'* ]]; then
     pass "Check 86a: RFC-W31-T1 static & linkage guardrails verified (zero seccomp/power bleed in kira-init, 4 modules wired, pure C11 kira-ai)"
 else
@@ -3942,9 +3942,9 @@ fi
 # ------------------------------------------------------------------------------
 # Check 87: Team 2 RFC-W31-T2 Kira-GlassGuard (Header, Pitch Stride, Compositor Wiring & Test)
 # ------------------------------------------------------------------------------
-w31_t2_gg_calls="$(grep -cE 'kira_gg_evaluate_region\(|kcomp_gg_eval\(' src/kira_compositor.c 2>/dev/null || true)"
+w31_t2_gg_calls="$(grep -cE 'kira_gg_evaluate_region\(|kcomp_gg_eval\(' src/compositor/kira_compositor.c 2>/dev/null || true)"
 w31_t2_gg_calls="${w31_t2_gg_calls:-0}"
-w31_t2_glass_calls="$(grep -c 'ksdf_fill_rrect_glass(' src/kira_compositor.c 2>/dev/null || true)"
+w31_t2_glass_calls="$(grep -c 'ksdf_fill_rrect_glass(' src/compositor/kira_compositor.c 2>/dev/null || true)"
 w31_t2_glass_calls="${w31_t2_glass_calls:-0}"
 
 if [[ -f include/kira_glass_guard.h ]] \
@@ -3952,13 +3952,13 @@ if [[ -f include/kira_glass_guard.h ]] \
     && grep -q "kira_gg_evaluate_region" include/kira_glass_guard.h \
     && grep -q "pitch" include/kira_glass_guard.h \
     && grep -q "sizeof(uint32_t)" include/kira_glass_guard.h \
-    && grep -q '#include[[:space:]]*"kira_glass_guard.h"' src/kira_compositor.c \
-    && grep -q 'kira_gg_evaluate_region(' src/kira_compositor.c \
+    && grep -q '#include[[:space:]]*"kira_glass_guard.h"' src/compositor/kira_compositor.c \
+    && grep -q 'kira_gg_evaluate_region(' src/compositor/kira_compositor.c \
     && [[ "$w31_t2_glass_calls" -ge 3 && "$w31_t2_gg_calls" -ge "$w31_t2_glass_calls" ]] \
-    && [[ -f tests/test_w31_t2.c ]]; then
-    pass "Check 87: RFC-W31-T2 Kira-GlassGuard verified (header, pitch stride, ${w31_t2_gg_calls}/${w31_t2_glass_calls} live glass sites guarded, tests/test_w31_t2.c)"
+    && [[ -f tests/compositor/test_w31_t2.c ]]; then
+    pass "Check 87: RFC-W31-T2 Kira-GlassGuard verified (header, pitch stride, ${w31_t2_gg_calls}/${w31_t2_glass_calls} live glass sites guarded, tests/compositor/test_w31_t2.c)"
 else
-    fail "Check 87: RFC-W31-T2 Kira-GlassGuard check failed (header/symbols, pitch sizeof(uint32_t), compositor wiring ${w31_t2_gg_calls}/${w31_t2_glass_calls}, or tests/test_w31_t2.c)"
+    fail "Check 87: RFC-W31-T2 Kira-GlassGuard check failed (header/symbols, pitch sizeof(uint32_t), compositor wiring ${w31_t2_gg_calls}/${w31_t2_glass_calls}, or tests/compositor/test_w31_t2.c)"
 fi
 
 # ------------------------------------------------------------------------------
@@ -3966,12 +3966,12 @@ fi
 # ------------------------------------------------------------------------------
 if [[ -f include/kira_lockdown_web.h ]] \
     && grep -qE '^#define[[:space:]]+KIRA_PWA_ARGV_MAX[[:space:]]+24U' include/kira_pwa.h \
-    && ! grep -q -- '--disable-remote-fonts' include/kira_lockdown_web.h src/kira_pwa.c \
+    && ! grep -q -- '--disable-remote-fonts' include/kira_lockdown_web.h src/runtime/core/kira_pwa.c \
     && ! grep -qE '^[[:space:]]*"--disable-remote-fonts"|LAUNCH_ARGV\+=.*--disable-remote-fonts' scripts/kira-pwa-launch.sh \
-    && grep -q "kira_wd_binder_freeze_two_phase" src/kira_waydroid.c \
-    && grep -q "IP_RECVTTL" src/kira_mdns.c \
-    && grep -q "kira_landlock_ssrf_is_loopback_callback" src/kira_landlock.c \
-    && [[ -f tests/test_w31_t3.c ]]; then
+    && grep -q "kira_wd_binder_freeze_two_phase" src/runtime/android/kira_waydroid.c \
+    && grep -q "IP_RECVTTL" src/pkg/kira_mdns.c \
+    && grep -q "kira_landlock_ssrf_is_loopback_callback" src/runtime/core/kira_landlock.c \
+    && [[ -f tests/integration/test_w31_t3.c ]]; then
     pass "Check 88a: RFC-W31-T3 static guardrails verified (KiraLockdownWeb, ARGV_MAX=24U, zero --disable-remote-fonts emission, BinderFreezeGuard, mDNS IP_RECVTTL, Landlock SSRF guard, test_w31_t3.c)"
 else
     fail "Check 88a: RFC-W31-T3 static guardrail failed (kira_lockdown_web.h, KIRA_PWA_ARGV_MAX=24U, --disable-remote-fonts, BinderFreezeGuard, IP_RECVTTL, SSRF guard, or test_w31_t3.c)"
@@ -4017,12 +4017,12 @@ if [[ -f include/kira_arg_provenance.h ]] \
     && grep -q "kira_rag_wrrf_fuse" include/kira_rag_index.h \
     && grep -q "kira_gguf_validate_header_strict" include/kira_gguf.h \
     && grep -q "kira_jsonrpc_validate_request_strict" include/kira_jsonrpc.h \
-    && [[ -f tests/test_w31_t4.c ]] \
+    && [[ -f tests/ai/test_w31_t4.c ]] \
     && [[ -x build/kira-ai ]] \
     && [[ "$w31_t4_ai_ldd" != *'libcurl'* && "$w31_t4_ai_ldd" != *'libsqlite'* && "$w31_t4_ai_ldd" != *'libpython'* && "$w31_t4_ai_ldd" != *'libssl'* ]]; then
     pass "Check 89a: RFC-W31-T4 static & linkage guardrails verified (ArgProvenance, AI quota, WRRF RAG, strict GGUF/JSON-RPC, test_w31_t4.c, pure C11 kira-ai)"
 else
-    fail "Check 89a: RFC-W31-T4 static or linkage guardrail failed (headers/symbols, tests/test_w31_t4.c, or forbidden linkage in kira-ai)"
+    fail "Check 89a: RFC-W31-T4 static or linkage guardrail failed (headers/symbols, tests/ai/test_w31_t4.c, or forbidden linkage in kira-ai)"
 fi
 
 w31_t4_ai_rc=0
@@ -4058,7 +4058,7 @@ if [[ -f include/kira_abi_contract.h ]] \
     && [[ -f include/kira_uad.h ]] \
     && [[ -f include/kira_shot.h ]] \
     && [[ -f scripts/kiraon-install.sh ]] \
-    && [[ -f tests/test_w32.c ]] \
+    && [[ -f tests/integration/test_w32.c ]] \
     && [[ -f include/kira_shader.h ]] \
     && grep -q "KIRA_SHADER_API_METAL_VK" include/kira_shader.h \
     && [[ -z "$w32_relro_missing" ]] \
@@ -4089,19 +4089,19 @@ fi
 # ------------------------------------------------------------------------------
 # Check 91: Wave 33 Team 3 RFC-W33-T3 macOS/iOS First-Class Runtime & _FORTIFY_SOURCE=3 Guardrails
 # ------------------------------------------------------------------------------
-if [[ -f include/kira_plist.h && -f src/kira_plist.c ]] \
-    && [[ -f include/kira_mac_bundle.h && -f src/kira_mac_bundle.c ]] \
-    && [[ -f include/kira_darwin_abi.h && -f src/kira_darwin_abi.c ]] \
-    && [[ -f include/kira_metal_vk.h && -f src/kira_metal_vk.c ]] \
-    && [[ -f include/kira_ipa.h && -f src/kira_ipa.c ]] \
-    && [[ -f include/kira_ios_sandbox.h && -f src/kira_ios_sandbox.c ]] \
-    && [[ -f include/kira_ios_uikit_bridge.h && -f src/kira_ios_uikit_bridge.c ]] \
-    && grep -q "KIRA_IPA_ERR_FAIRPLAY_ENCRYPTED" src/kira_ipa.c \
-    && grep -q "O_NOFOLLOW" src/kira_mac_bundle.c \
+if [[ -f include/kira_plist.h && -f src/runtime/apple/kira_plist.c ]] \
+    && [[ -f include/kira_mac_bundle.h && -f src/runtime/apple/kira_mac_bundle.c ]] \
+    && [[ -f include/kira_darwin_abi.h && -f src/runtime/apple/kira_darwin_abi.c ]] \
+    && [[ -f include/kira_metal_vk.h && -f src/runtime/apple/kira_metal_vk.c ]] \
+    && [[ -f include/kira_ipa.h && -f src/runtime/apple/kira_ipa.c ]] \
+    && [[ -f include/kira_ios_sandbox.h && -f src/runtime/apple/kira_ios_sandbox.c ]] \
+    && [[ -f include/kira_ios_uikit_bridge.h && -f src/runtime/apple/kira_ios_uikit_bridge.c ]] \
+    && grep -q "KIRA_IPA_ERR_FAIRPLAY_ENCRYPTED" src/runtime/apple/kira_ipa.c \
+    && grep -q "O_NOFOLLOW" src/runtime/apple/kira_mac_bundle.c \
     && [[ -f scripts/kira-apple-launch.sh ]] \
-    && [[ -f tests/test_w33_mac_bundle.c ]] \
-    && [[ -f tests/test_w33_darwin_metal.c ]] \
-    && [[ -f tests/test_w33_ios_runtime.c ]]; then
+    && [[ -f tests/runtime/test_w33_mac_bundle.c ]] \
+    && [[ -f tests/runtime/test_w33_darwin_metal.c ]] \
+    && [[ -f tests/runtime/test_w33_ios_runtime.c ]]; then
     pass "Check 91a: RFC-W33-T3 static guardrails verified (7 macOS/iOS headers+sources, FairPlay fail-closed, O_NOFOLLOW confinement, kira-apple-launch.sh, 3 W33 tests)"
 else
     fail "Check 91a: RFC-W33-T3 static guardrail failed (W33-T3 headers/sources, KIRA_IPA_ERR_FAIRPLAY_ENCRYPTED, O_NOFOLLOW, scripts/kira-apple-launch.sh, or W33 tests)"

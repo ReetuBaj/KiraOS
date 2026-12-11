@@ -24,10 +24,10 @@ jobs:
       - name: Clean and build all KiraOS binaries (0 warnings under -Werror)
         run: make clean && make all
 
-      - name: Run security gate (Checks 1-90b)
+      - name: Run security gate (Checks 1-91b)
         run: bash scripts/kira-security-gate.sh
 
-      - name: Run QA suite (414/414)
+      - name: Run full QA suite
         run: timeout 240 make qa
 
       - name: Run benchmarks

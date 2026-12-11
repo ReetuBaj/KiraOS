@@ -804,6 +804,7 @@ stage_kira_overlay() {
     chown 0:0 -- "${target_dir}/etc/kira" "${pwa_lockdown_path}" "${services_conf_path}" "${udev_rules_path}"
   fi
 
+  rm -f -- "${target_dir}/etc/os-release"
   render_os_release         > "${target_dir}/etc/os-release"
   render_grub_cfg           > "${target_dir}/boot/grub/grub.cfg"
   render_systemd_boot_entry > "${target_dir}/boot/loader/entries/kiraos.conf"
