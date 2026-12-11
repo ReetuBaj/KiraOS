@@ -3077,7 +3077,7 @@ static int selftest_exec_pkg(void) {
     /* Live --exec-pkg sandboxed execution test via temporary atomic store */
     char ai_rel[KIRA_LL_MAX_PATH_LEN];
     if (resolve_kira_ai_path(ai_rel, sizeof(ai_rel)) != 0) return -15;
-    char ai_abs[KIRA_LL_MAX_PATH_LEN];
+    char ai_abs[4096];
     if (realpath(ai_rel, ai_abs) == NULL) return -16;
 
     char store_tmpl[KIRA_LL_MAX_PATH_LEN];
@@ -4229,7 +4229,7 @@ static int selftest_w11_hardening(void) {
     /* 3. Verify --exec rejects symlinks via O_NOFOLLOW + fexecve() */
     char ai_rel[KIRA_LL_MAX_PATH_LEN];
     if (resolve_kira_ai_path(ai_rel, sizeof(ai_rel)) != 0) return -4;
-    char ai_abs[KIRA_LL_MAX_PATH_LEN];
+    char ai_abs[4096];
     if (realpath(ai_rel, ai_abs) == NULL) return -5;
     char self_dir[KIRA_LL_MAX_PATH_LEN];
     if (resolve_self_dir(self_dir, sizeof(self_dir)) != 0) return -6;
