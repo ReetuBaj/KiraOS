@@ -60,6 +60,13 @@
 #include "kira_shader.h"
 #include "kira_uad.h"
 #include "kira_shot.h"
+#include "kira_plist.h"
+#include "kira_mac_bundle.h"
+#include "kira_darwin_abi.h"
+#include "kira_metal_vk.h"
+#include "kira_ipa.h"
+#include "kira_ios_sandbox.h"
+#include "kira_ios_uikit_bridge.h"
 #include "kira_abi_contract.h"
 
 #ifndef SECCOMP_SET_MODE_FILTER
@@ -7337,6 +7344,20 @@ int main(int argc, char **argv) {
                w29_bd_rc, w29_jf_rc, w29_rc == 0 ? "PASS" : "FAIL", w29_rc);
 
         int w32_rc = run_w32_selftest();
+
+        int w33_plist_rc = kira_plist_selftest();
+        int w33_bundle_rc = kira_mac_bundle_selftest();
+        int w33_darwin_rc = kira_darwin_abi_selftest();
+        int w33_metal_rc = kira_metal_vk_selftest();
+        int w33_ipa_rc = kira_ipa_selftest();
+        int w33_ios_sb_rc = kira_ios_sandbox_selftest();
+        int w33_uikit_rc = kira_ios_uikit_bridge_selftest();
+        int w33_rc = (w33_plist_rc == 0 && w33_bundle_rc == 0 && w33_darwin_rc == 0 &&
+                      w33_metal_rc == 0 && w33_ipa_rc == 0 && w33_ios_sb_rc == 0 && w33_uikit_rc == 0) ? 0 : -1;
+        printf("[kira-run] RFC-W33-T3 Apple/Darwin/Metal-VK/iOS selftest (plist=%d bundle=%d darwin=%d metal_vk=%d ipa=%d ios_sb=%d): %s (rc=%d)\n",
+               w33_plist_rc, w33_bundle_rc, w33_darwin_rc, w33_metal_rc, w33_ipa_rc, w33_ios_sb_rc,
+               w33_rc == 0 ? "PASS" : "FAIL", w33_rc);
+        if (w33_rc != 0) return 1;
 
         int gm_dc_rc = selftest_gamemode_renderer_and_suspend();
         printf("[kira-run] Low-RAM Dual-Core GameMode selftest (renderer auto/dxvk/wined3d + SIGSTOP/SIGCONT PID guard): %s (rc=%d)\n",

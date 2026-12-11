@@ -196,7 +196,9 @@ static void test_multilevel_merkle_tree(void) {
     const uint64_t num_blocks = 20U;
     const size_t total_len = (size_t)data_bs * (size_t)num_blocks;
     const uint8_t uuid[KIRA_DMV_UUID_SIZE] = {0x42};
-    const uint8_t salt[12] = "KiraOSv2.4.0";
+    const uint8_t salt[12] = {
+        'K', 'i', 'r', 'a', 'O', 'S', 'v', '2', '.', '4', '.', '0'
+    };
 
     kira_dmv_superblock_t sb;
     assert(kira_dmv_superblock_init(&sb, uuid, data_bs, hash_bs, num_blocks, salt, sizeof(salt)) == KIRA_DMV_OK);

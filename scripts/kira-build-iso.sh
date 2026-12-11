@@ -65,14 +65,15 @@ MMDEBSTRAP_GAMING_DESKTOP_PACKAGES=(
   "pipewire"
   "pipewire-alsa"
   "alsa-utils"
-  # Windows Gaming Stack
+  # Windows Gaming Stack (guaranteed bookworm amd64 core; optional extras staged via best-effort customize-hook)
   "wine64"
-  "dxvk"
-  "gamemode"
-  "gamescope"
 )
 
-MMDEBSTRAP_OPTIONAL_VKD3D_PACKAGES=(
+MMDEBSTRAP_OPTIONAL_GAMING_PACKAGES=(
+  "gamemode"
+  "gamescope"
+  "dxvk"
+  "dxvk-wine64-development"
   "libvkd3d1"
   "vkd3d"
 )
@@ -1455,14 +1456,28 @@ run_w31_check() {
   fi
 
   # 5. Real-hardware dual-core gaming rootfs dependencies & boot manifest staging
-  local pkg_csv services_out udev_out
+  local pkg_csv services_out udev_out req_pkg opt_pkg
   pkg_csv="$(ISO_PROFILE="gaming-desktop" get_mmdebstrap_include_csv)"
-  for req_pkg in     mesa-vulkan-drivers libvulkan1 vulkan-tools libdrm2 libgbm1     firmware-linux-free firmware-amd-graphics intel-media-va-driver     nodejs chromium pipewire pipewire-alsa alsa-utils libgl1-mesa-dri     wine64 dxvk gamemode gamescope; do
+  for req_pkg in     linux-image-amd64 live-boot udev dbus wpasupplicant bluez ca-certificates     mesa-vulkan-drivers libvulkan1 vulkan-tools libdrm2 libgbm1 libgl1-mesa-dri     firmware-linux-free firmware-amd-graphics intel-media-va-driver     nodejs chromium pipewire pipewire-alsa alsa-utils wine64; do
     if [[ ",${pkg_csv}," != *",${req_pkg},"* ]]; then
       echo "FAIL: gaming-desktop profile missing required package: ${req_pkg}" >&2
       failures=$((failures + 1))
     fi
   done
+  for opt_pkg in "${MMDEBSTRAP_OPTIONAL_GAMING_PACKAGES[@]}"; do
+    if [[ ",${pkg_csv}," == *",${opt_pkg},"* ]]; then
+      echo "FAIL: optional gaming package must not be in --include= (must use best-effort customize-hook): ${opt_pkg}" >&2
+      failures=$((failures + 1))
+    fi
+    if ! grep -Fq "${opt_pkg}" <<< "${iso_fn_body}"; then
+      echo "FAIL: run_full_iso_build missing best-effort optional gaming package hook for: ${opt_pkg}" >&2
+      failures=$((failures + 1))
+    fi
+  done
+  if ! grep -Fq 'optional gaming package skipped:' <<< "${iso_fn_body}"; then
+    echo "FAIL: run_full_iso_build missing logged best-effort skip fallback for optional gaming packages" >&2
+    failures=$((failures + 1))
+  fi
   if [[ "${MMDEBSTRAP_COMPONENTS}" != *"main"* || "${MMDEBSTRAP_COMPONENTS}" != *"contrib"* || "${MMDEBSTRAP_COMPONENTS}" != *"non-free-firmware"* ]]; then
     echo "FAIL: MMDEBSTRAP_COMPONENTS must include main,contrib,non-free-firmware (got '${MMDEBSTRAP_COMPONENTS}')" >&2
     failures=$((failures + 1))
@@ -1701,9 +1716,9 @@ run_full_iso_build() {
     '--customize-hook=chroot "$1" sh -c "for g in video render input audio; do getent group $g >/dev/null 2>&1 || groupadd -r $g || true; done"'
   )
   if [[ "${ISO_PROFILE}" == "gaming-desktop" ]]; then
-    # Stage optional vkd3d packages (libvkd3d1 / vkd3d) best-effort without breaking bookworm package availability
+    # Stage optional gaming packages best-effort without breaking bookworm amd64 mirror/contrib/multiarch availability
     mmdeb_args+=(
-      '--customize-hook=chroot "$1" sh -c "export DEBIAN_FRONTEND=noninteractive; for pkg in libvkd3d1 vkd3d; do if apt-cache show $pkg >/dev/null 2>&1; then apt-get install -y --no-install-recommends $pkg || true; fi; done; apt-get clean"'
+      '--customize-hook=export DEBIAN_FRONTEND=noninteractive; for pkg in gamemode gamescope dxvk dxvk-wine64-development libvkd3d1 vkd3d; do chroot "$1" apt-get install -y --no-install-recommends "$pkg" || echo "[KiraOS ISO] optional gaming package skipped: $pkg"; done; chroot "$1" apt-get clean || true'
     )
   fi
   mmdebstrap "${mmdeb_args[@]}" \

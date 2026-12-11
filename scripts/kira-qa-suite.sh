@@ -136,6 +136,14 @@ for t in "$ROOT_DIR"/tests/test_*.c; do
         run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_ifc.c' '$ROOT_DIR/src/kira_ambient_drop.c' '$ROOT_DIR/src/kira_thermal_router.c' '$ROOT_DIR/src/kira_rag_index.c' '$ROOT_DIR/src/kira_gguf.c' '$ROOT_DIR/src/kira_utf8.c' '$ROOT_DIR/src/kira_jsonrpc.c' '$ROOT_DIR/src/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w32" ]]; then
         run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_uad.c' '$ROOT_DIR/src/kira_shot.c' '$ROOT_DIR/src/kira_shader.c' '$ROOT_DIR/src/kira_crypto.c' '$t' -lm -o '$bin' && '$bin'"
+    elif [[ "$base" == "test_w33_mac_bundle" ]]; then
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_plist.c' '$ROOT_DIR/src/kira_mac_bundle.c' '$t' -o '$bin' && '$bin'"
+    elif [[ "$base" == "test_w33_darwin_metal" ]]; then
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_darwin_abi.c' '$ROOT_DIR/src/kira_metal_vk.c' '$t' -o '$bin' && '$bin'"
+    elif [[ "$base" == "test_w33_ios_runtime" ]]; then
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_ipa.c' '$ROOT_DIR/src/kira_ios_sandbox.c' '$t' -o '$bin' && '$bin'"
+    elif [[ "$base" == "test_w33_uikit_and_e2e" ]]; then
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/kira_ios_uikit_bridge.c' '$ROOT_DIR/src/kira_plist.c' '$ROOT_DIR/src/kira_ios_sandbox.c' '$ROOT_DIR/src/kira_metal_vk.c' '$ROOT_DIR/src/kira_darwin_abi.c' '$t' -o '$bin' && '$bin'"
     else
         run_check "intg:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$t' -lm -o '$bin' && '$bin'"
     fi

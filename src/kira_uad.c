@@ -43,6 +43,240 @@
      KIRA_UAD_CAP_GPU_VULKAN | KIRA_UAD_CAP_FS_SANDBOX |                     \
      KIRA_UAD_CAP_NET_OUTBOUND | KIRA_UAD_CAP_CLIPBOARD)
 
+#define KIRA_UAD_CAP_CEIL_METALLIB                                           \
+    (KIRA_UAD_CAP_COMPUTE | KIRA_UAD_CAP_GPU_VULKAN)
+
+#define KIRA_UAD_CAP_CEIL_PWA                                                \
+    (KIRA_UAD_CAP_COMPUTE | KIRA_UAD_CAP_DISPLAY | KIRA_UAD_CAP_AUDIO |      \
+     KIRA_UAD_CAP_GPU_VULKAN | KIRA_UAD_CAP_FS_SANDBOX |                     \
+     KIRA_UAD_CAP_NET_OUTBOUND | KIRA_UAD_CAP_CLIPBOARD)
+
+/*
+ * Immutable first-class descriptor table in .rodata (0 B static BSS).
+ * Indexed directly by kira_uad_format_t.
+ */
+static const kira_uad_format_desc_t k_uad_format_descs[] = {
+    [KIRA_FMT_UNKNOWN] = {
+        .fmt             = KIRA_FMT_UNKNOWN,
+        .name            = "unknown",
+        .ecosystem       = "unknown",
+        .runtime_name    = "Unknown",
+        .runtime_hint    = "unknown",
+        .extensions      = "",
+        .cap_ceiling     = 0ULL,
+        .is_apple        = false,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_KIRA] = {
+        .fmt             = KIRA_FMT_KIRA,
+        .name            = "kira",
+        .ecosystem       = "kira",
+        .runtime_name    = "Native Linux",
+        .runtime_hint    = "linux-native+kira-capsule",
+        .extensions      = ".kira",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_NATIVE,
+        .is_apple        = false,
+        .is_foreign      = false,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_ELF64] = {
+        .fmt             = KIRA_FMT_ELF64,
+        .name            = "elf64",
+        .ecosystem       = "linux",
+        .runtime_name    = "Native Linux",
+        .runtime_hint    = "linux-elf64+vulkan",
+        .extensions      = ".elf",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_NATIVE,
+        .is_apple        = false,
+        .is_foreign      = false,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_APPIMAGE] = {
+        .fmt             = KIRA_FMT_APPIMAGE,
+        .name            = "appimage",
+        .ecosystem       = "linux",
+        .runtime_name    = "Native Linux",
+        .runtime_hint    = "linux-appimage+fuse-capsule",
+        .extensions      = ".appimage",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_NATIVE,
+        .is_apple        = false,
+        .is_foreign      = false,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_DEB] = {
+        .fmt             = KIRA_FMT_DEB,
+        .name            = "deb",
+        .ecosystem       = "linux",
+        .runtime_name    = "Native Linux",
+        .runtime_hint    = "linux-deb+sandbox-extract",
+        .extensions      = ".deb",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_LINUX_PKG,
+        .is_apple        = false,
+        .is_foreign      = true,
+        .blocks_postinst = true
+    },
+    [KIRA_FMT_RPM] = {
+        .fmt             = KIRA_FMT_RPM,
+        .name            = "rpm",
+        .ecosystem       = "linux",
+        .runtime_name    = "Native Linux",
+        .runtime_hint    = "linux-rpm+sandbox-extract",
+        .extensions      = ".rpm",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_LINUX_PKG,
+        .is_apple        = false,
+        .is_foreign      = true,
+        .blocks_postinst = true
+    },
+    [KIRA_FMT_WIN_EXE] = {
+        .fmt             = KIRA_FMT_WIN_EXE,
+        .name            = "win-exe",
+        .ecosystem       = "windows",
+        .runtime_name    = "Proton/Wine+DXVK/VKD3D",
+        .runtime_hint    = "win-pe+proton-dxvk-vkd3d",
+        .extensions      = ".exe",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_WINDOWS,
+        .is_apple        = false,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_WIN_MSI] = {
+        .fmt             = KIRA_FMT_WIN_MSI,
+        .name            = "win-msi",
+        .ecosystem       = "windows",
+        .runtime_name    = "Proton/Wine+DXVK/VKD3D",
+        .runtime_hint    = "win-msi+proton-extract",
+        .extensions      = ".msi",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_WINDOWS,
+        .is_apple        = false,
+        .is_foreign      = true,
+        .blocks_postinst = true
+    },
+    [KIRA_FMT_WIN_MSIX] = {
+        .fmt             = KIRA_FMT_WIN_MSIX,
+        .name            = "win-msix",
+        .ecosystem       = "windows",
+        .runtime_name    = "Proton/Wine+DXVK/VKD3D",
+        .runtime_hint    = "win-msix+proton-container",
+        .extensions      = ".msix,.msixbundle",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_WINDOWS,
+        .is_apple        = false,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_ANDROID_APK] = {
+        .fmt             = KIRA_FMT_ANDROID_APK,
+        .name            = "android-apk",
+        .ecosystem       = "android",
+        .runtime_name    = "Waydroid/ART",
+        .runtime_hint    = "android-apk+waydroid-art",
+        .extensions      = ".apk",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_ANDROID,
+        .is_apple        = false,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_ANDROID_AAB] = {
+        .fmt             = KIRA_FMT_ANDROID_AAB,
+        .name            = "android-aab",
+        .ecosystem       = "android",
+        .runtime_name    = "Waydroid/ART",
+        .runtime_hint    = "android-aab+waydroid-art",
+        .extensions      = ".aab",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_ANDROID,
+        .is_apple        = false,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_ANDROID_XAPK] = {
+        .fmt             = KIRA_FMT_ANDROID_XAPK,
+        .name            = "android-xapk",
+        .ecosystem       = "android",
+        .runtime_name    = "Waydroid/ART",
+        .runtime_hint    = "android-xapk+waydroid-art",
+        .extensions      = ".xapk",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_ANDROID,
+        .is_apple        = false,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_MAC_DMG] = {
+        .fmt             = KIRA_FMT_MAC_DMG,
+        .name            = "mac-dmg",
+        .ecosystem       = "macos",
+        .runtime_name    = "Darling",
+        .runtime_hint    = "darwin-macho+metal-vk",
+        .extensions      = ".dmg",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_MACOS,
+        .is_apple        = true,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_MAC_PKG] = {
+        .fmt             = KIRA_FMT_MAC_PKG,
+        .name            = "mac-pkg",
+        .ecosystem       = "macos",
+        .runtime_name    = "Darling",
+        .runtime_hint    = "darwin-macho+metal-vk",
+        .extensions      = ".pkg",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_MACOS,
+        .is_apple        = true,
+        .is_foreign      = true,
+        .blocks_postinst = true
+    },
+    [KIRA_FMT_MAC_APP] = {
+        .fmt             = KIRA_FMT_MAC_APP,
+        .name            = "mac-app",
+        .ecosystem       = "macos",
+        .runtime_name    = "Darling",
+        .runtime_hint    = "darwin-macho+metal-vk",
+        .extensions      = ".app,.macho",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_MACOS,
+        .is_apple        = true,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_IOS_IPA] = {
+        .fmt             = KIRA_FMT_IOS_IPA,
+        .name            = "ios-ipa",
+        .ecosystem       = "ios",
+        .runtime_name    = "touchHLE/qemu-sptm",
+        .runtime_hint    = "ios-ipa+uikit-wayland",
+        .extensions      = ".ipa",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_IOS,
+        .is_apple        = true,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_MAC_METALLIB] = {
+        .fmt             = KIRA_FMT_MAC_METALLIB,
+        .name            = "mac-metallib",
+        .ecosystem       = "macos",
+        .runtime_name    = "Darling/Metal-VK",
+        .runtime_hint    = "darwin-metallib+metal-vk",
+        .extensions      = ".metallib",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_METALLIB,
+        .is_apple        = true,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    },
+    [KIRA_FMT_PWA] = {
+        .fmt             = KIRA_FMT_PWA,
+        .name            = "pwa",
+        .ecosystem       = "web",
+        .runtime_name    = "WebEngine/PWA",
+        .runtime_hint    = "web-pwa+chromium-wayland",
+        .extensions      = ".webmanifest,.pwa",
+        .cap_ceiling     = KIRA_UAD_CAP_CEIL_PWA,
+        .is_apple        = false,
+        .is_foreign      = true,
+        .blocks_postinst = false
+    }
+};
+
+#define KIRA_UAD_DESC_COUNT \
+    (sizeof(k_uad_format_descs) / sizeof(k_uad_format_descs[0]))
+
 static bool uad_contains_bytes(const uint8_t *haystack, size_t hlen,
                                const char *needle) {
     size_t nlen;
@@ -99,9 +333,13 @@ static bool uad_is_macho_magic(const uint8_t *buf, size_t len) {
          ((uint32_t)buf[2] << 8)  | (uint32_t)buf[3];
 
     /* 0xFEEDFACF (Mach-O 64 BE), 0xCFFAEDFE (Mach-O 64 LE),
-     * 0xCAFEBABE (Universal Fat BE), 0xBEBAFECA (Universal Fat LE) */
+     * 0xFEEDFACE (Mach-O 32 BE), 0xCEFAEDFE (Mach-O 32 LE),
+     * 0xCAFEBABE (Universal Fat BE), 0xBEBAFECA (Universal Fat LE),
+     * 0xCAFEBABF (Universal Fat 64 BE), 0xBFBAFECA (Universal Fat 64 LE) */
     return be == 0xFEEDFACFU || be == 0xCFFAEDFEU ||
-           be == 0xCAFEBABEU || be == 0xBEBAFECAU;
+           be == 0xFEEDFACEU || be == 0xCEFAEDFEU ||
+           be == 0xCAFEBABEU || be == 0xBEBAFECAU ||
+           be == 0xCAFEBABFU || be == 0xBFBAFECAU;
 }
 
 static bool uad_is_dmg_koly(const uint8_t *buf, size_t len) {
@@ -116,6 +354,27 @@ static bool uad_is_dmg_koly(const uint8_t *buf, size_t len) {
         return true;
     }
     return false;
+}
+
+static bool uad_is_pwa_manifest(const uint8_t *buf, size_t len,
+                                const char *filename_hint) {
+    size_t i = 0U;
+
+    while (i < len && (buf[i] == ' ' || buf[i] == '\t' ||
+                       buf[i] == '\r' || buf[i] == '\n')) {
+        ++i;
+    }
+    if (i >= len || buf[i] != '{') {
+        return false;
+    }
+    if (!uad_contains_bytes(buf + i, len - i, "\"start_url\"")) {
+        return false;
+    }
+    return uad_contains_bytes(buf + i, len - i, "\"display\"") ||
+           uad_contains_bytes(buf + i, len - i, "\"name\"") ||
+           uad_contains_bytes(buf + i, len - i, "\"short_name\"") ||
+           uad_has_ext_ci(filename_hint, ".webmanifest") ||
+           uad_has_ext_ci(filename_hint, ".pwa");
 }
 
 static kira_uad_format_t uad_classify_zip(const uint8_t *buf, size_t len,
@@ -140,6 +399,10 @@ static kira_uad_format_t uad_classify_zip(const uint8_t *buf, size_t len,
         uad_contains_bytes(buf, len, "classes.dex")) {
         return KIRA_FMT_ANDROID_APK;
     }
+    if (uad_contains_bytes(buf, len, "Contents/MacOS/") ||
+        uad_contains_bytes(buf, len, "Contents/Info.plist")) {
+        return KIRA_FMT_MAC_APP;
+    }
 
     /* Filename extension hint fallback for truncated ZIP headers */
     if (uad_has_ext_ci(filename_hint, ".msix") ||
@@ -157,6 +420,9 @@ static kira_uad_format_t uad_classify_zip(const uint8_t *buf, size_t len,
     }
     if (uad_has_ext_ci(filename_hint, ".ipa")) {
         return KIRA_FMT_IOS_IPA;
+    }
+    if (uad_has_ext_ci(filename_hint, ".app.zip")) {
+        return KIRA_FMT_MAC_APP;
     }
 
     return KIRA_FMT_UNKNOWN;
@@ -212,7 +478,7 @@ kira_uad_format_t kira_uad_classify_buf(const uint8_t *buf, size_t len,
         return KIRA_FMT_WIN_MSI;
     }
 
-    /* ZIP-based app containers: MSIX, APK, AAB, XAPK, IPA */
+    /* ZIP-based app containers: MSIX, APK, AAB, XAPK, IPA, zipped macOS .app */
     if (len >= 4U && buf[0] == 'P' && buf[1] == 'K' &&
         buf[2] == 0x03U && buf[3] == 0x04U) {
         return uad_classify_zip(buf, len, filename_hint);
@@ -223,6 +489,11 @@ kira_uad_format_t kira_uad_classify_buf(const uint8_t *buf, size_t len,
         return KIRA_FMT_MAC_PKG;
     }
 
+    /* Apple Metal shader library (.metallib) */
+    if (len >= 4U && memcmp(buf, "MTLB", 4U) == 0) {
+        return KIRA_FMT_MAC_METALLIB;
+    }
+
     /* macOS Mach-O .app binary */
     if (uad_is_macho_magic(buf, len)) {
         return KIRA_FMT_MAC_APP;
@@ -231,6 +502,11 @@ kira_uad_format_t kira_uad_classify_buf(const uint8_t *buf, size_t len,
     /* macOS UDIF .dmg (koly trailer) */
     if (uad_is_dmg_koly(buf, len)) {
         return KIRA_FMT_MAC_DMG;
+    }
+
+    /* Progressive Web App manifest (.webmanifest / .pwa JSON) */
+    if (uad_is_pwa_manifest(buf, len, filename_hint)) {
+        return KIRA_FMT_PWA;
     }
 
     return KIRA_FMT_UNKNOWN;
@@ -290,99 +566,28 @@ kira_uad_format_t kira_uad_classify_fd(int fd, const char *filename_hint) {
     return KIRA_FMT_UNKNOWN;
 }
 
-const char *kira_uad_format_name(kira_uad_format_t fmt) {
-    switch (fmt) {
-    case KIRA_FMT_KIRA:         return "kira";
-    case KIRA_FMT_ELF64:        return "elf64";
-    case KIRA_FMT_APPIMAGE:     return "appimage";
-    case KIRA_FMT_DEB:          return "deb";
-    case KIRA_FMT_RPM:          return "rpm";
-    case KIRA_FMT_WIN_EXE:      return "win-exe";
-    case KIRA_FMT_WIN_MSI:      return "win-msi";
-    case KIRA_FMT_WIN_MSIX:     return "win-msix";
-    case KIRA_FMT_ANDROID_APK:  return "android-apk";
-    case KIRA_FMT_ANDROID_AAB:  return "android-aab";
-    case KIRA_FMT_ANDROID_XAPK: return "android-xapk";
-    case KIRA_FMT_MAC_DMG:      return "mac-dmg";
-    case KIRA_FMT_MAC_PKG:      return "mac-pkg";
-    case KIRA_FMT_MAC_APP:      return "mac-app";
-    case KIRA_FMT_IOS_IPA:      return "ios-ipa";
-    case KIRA_FMT_UNKNOWN:
-    default:                    return "unknown";
+const kira_uad_format_desc_t *kira_uad_describe(kira_uad_fmt_t fmt) {
+    if (fmt < KIRA_FMT_UNKNOWN || (size_t)fmt >= KIRA_UAD_DESC_COUNT) {
+        return &k_uad_format_descs[KIRA_FMT_UNKNOWN];
     }
+    return &k_uad_format_descs[fmt];
+}
+
+const char *kira_uad_format_name(kira_uad_format_t fmt) {
+    return kira_uad_describe(fmt)->name;
 }
 
 const char *kira_uad_runtime_name(kira_uad_format_t fmt) {
-    switch (fmt) {
-    case KIRA_FMT_KIRA:
-    case KIRA_FMT_ELF64:
-    case KIRA_FMT_APPIMAGE:
-    case KIRA_FMT_DEB:
-    case KIRA_FMT_RPM:
-        return "Native Linux";
-    case KIRA_FMT_WIN_EXE:
-    case KIRA_FMT_WIN_MSI:
-    case KIRA_FMT_WIN_MSIX:
-        return "Proton/Wine+DXVK/VKD3D";
-    case KIRA_FMT_ANDROID_APK:
-    case KIRA_FMT_ANDROID_AAB:
-    case KIRA_FMT_ANDROID_XAPK:
-        return "Waydroid/ART";
-    case KIRA_FMT_MAC_DMG:
-    case KIRA_FMT_MAC_PKG:
-    case KIRA_FMT_MAC_APP:
-        return "Darling";
-    case KIRA_FMT_IOS_IPA:
-        return "touchHLE/qemu-sptm";
-    case KIRA_FMT_UNKNOWN:
-    default:
-        return "Unknown";
-    }
+    return kira_uad_describe(fmt)->runtime_name;
 }
 
-static uint64_t uad_format_cap_ceiling(kira_uad_format_t fmt) {
-    switch (fmt) {
-    case KIRA_FMT_KIRA:
-    case KIRA_FMT_ELF64:
-    case KIRA_FMT_APPIMAGE:
-        return KIRA_UAD_CAP_CEIL_NATIVE;
-    case KIRA_FMT_DEB:
-    case KIRA_FMT_RPM:
-        return KIRA_UAD_CAP_CEIL_LINUX_PKG;
-    case KIRA_FMT_WIN_EXE:
-    case KIRA_FMT_WIN_MSI:
-    case KIRA_FMT_WIN_MSIX:
-        return KIRA_UAD_CAP_CEIL_WINDOWS;
-    case KIRA_FMT_ANDROID_APK:
-    case KIRA_FMT_ANDROID_AAB:
-    case KIRA_FMT_ANDROID_XAPK:
-        return KIRA_UAD_CAP_CEIL_ANDROID;
-    case KIRA_FMT_MAC_DMG:
-    case KIRA_FMT_MAC_PKG:
-    case KIRA_FMT_MAC_APP:
-        return KIRA_UAD_CAP_CEIL_MACOS;
-    case KIRA_FMT_IOS_IPA:
-        return KIRA_UAD_CAP_CEIL_IOS;
-    case KIRA_FMT_UNKNOWN:
-    default:
-        return 0ULL;
-    }
+bool kira_uad_is_apple_format(kira_uad_fmt_t fmt) {
+    return kira_uad_describe(fmt)->is_apple;
 }
 
-static bool uad_is_foreign_format(kira_uad_format_t fmt) {
-    switch (fmt) {
-    case KIRA_FMT_KIRA:
-    case KIRA_FMT_ELF64:
-    case KIRA_FMT_APPIMAGE:
-        return false;
-    default:
-        return true;
-    }
-}
-
-static bool uad_blocks_foreign_postinst(kira_uad_format_t fmt) {
-    return fmt == KIRA_FMT_DEB || fmt == KIRA_FMT_RPM ||
-           fmt == KIRA_FMT_WIN_MSI || fmt == KIRA_FMT_MAC_PKG;
+const char *kira_uad_apple_runtime_hint(kira_uad_fmt_t fmt) {
+    const kira_uad_format_desc_t *desc = kira_uad_describe(fmt);
+    return desc->is_apple ? desc->runtime_hint : NULL;
 }
 
 int kira_uad_build_envelope(kira_uad_format_t fmt,
@@ -392,14 +597,16 @@ int kira_uad_build_envelope(kira_uad_format_t fmt,
                             uint64_t cap_manifest,
                             uint64_t cap_user_grant,
                             kira_exec_envelope_t *out) {
+    const kira_uad_format_desc_t *desc;
     uint64_t ceiling;
 
-    if (!out || fmt <= KIRA_FMT_UNKNOWN || fmt > KIRA_FMT_IOS_IPA) {
+    if (!out || fmt <= KIRA_FMT_UNKNOWN || (size_t)fmt >= KIRA_UAD_DESC_COUNT) {
         return -EINVAL;
     }
 
     memset(out, 0, sizeof(*out));
-    ceiling = uad_format_cap_ceiling(fmt);
+    desc    = &k_uad_format_descs[fmt];
+    ceiling = desc->cap_ceiling;
 
     out->format                 = fmt;
     out->cap_profile            = cap_profile;
@@ -407,11 +614,11 @@ int kira_uad_build_envelope(kira_uad_format_t fmt,
     out->cap_manifest           = cap_manifest;
     out->cap_user_grant         = cap_user_grant;
     out->cap_effective          = cap_profile & ceiling & cap_manifest & cap_user_grant;
-    out->block_foreign_postinst = uad_blocks_foreign_postinst(fmt);
+    out->block_foreign_postinst = desc->blocks_postinst;
 
     if (force_microvm) {
         out->tier = KIRA_TIER_MICROVM_DISPOSABLE;
-    } else if (!trusted_sig && uad_is_foreign_format(fmt)) {
+    } else if (!trusted_sig && desc->is_foreign) {
         out->tier = KIRA_TIER_MICROVM_DISPOSABLE;
     } else {
         out->tier = KIRA_TIER_CAPSULE_DISPOSABLE;
@@ -434,9 +641,12 @@ int kira_uad_w32_selftest(void) {
     static const uint8_t m_aab[]      = "PK\x03\x04\x14\x00" "BundleConfig.pb";
     static const uint8_t m_xapk[]     = "PK\x03\x04\x14\x00" "manifest.json/base.apk";
     static const uint8_t m_ipa[]      = "PK\x03\x04\x14\x00" "Payload/Demo.app/";
+    static const uint8_t m_macapp_z[] = "PK\x03\x04\x14\x00" "Demo.app/Contents/MacOS/Demo";
     static const uint8_t m_pkg[]      = { 'x', 'a', 'r', '!', 0x00, 0x1C };
+    static const uint8_t m_metallib[] = { 'M', 'T', 'L', 'B', 0x01, 0x00, 0x02, 0x00 };
     static const uint8_t m_macho64[]  = { 0xCF, 0xFA, 0xED, 0xFE, 0x07, 0x00 };
     static const uint8_t m_machofat[] = { 0xCA, 0xFE, 0xBA, 0xBE, 0x00, 0x00 };
+    static const uint8_t m_pwa[]      = "{\"name\":\"KiraApp\",\"start_url\":\"/\",\"display\":\"standalone\"}";
     static const uint8_t m_junk[]     = { 0x00, 0x11, 0x22, 0x33 };
 
     uint8_t dmg_buf[512];
@@ -447,7 +657,7 @@ int kira_uad_w32_selftest(void) {
     memset(dmg_buf, 0, sizeof(dmg_buf));
     memcpy(dmg_buf, "koly", 4U);
 
-    /* 1. Verify all 15 named formats + unknown classification */
+    /* 1. Verify all named formats + unknown classification */
     if (kira_uad_classify_buf(m_kira, sizeof(m_kira), NULL) != KIRA_FMT_KIRA) return -1;
     if (kira_uad_classify_buf(m_elf64, sizeof(m_elf64), NULL) != KIRA_FMT_ELF64) return -2;
     if (kira_uad_classify_buf(m_appimage, sizeof(m_appimage), NULL) != KIRA_FMT_APPIMAGE) return -3;
@@ -499,7 +709,7 @@ int kira_uad_w32_selftest(void) {
         fclose(fp);
     }
 
-    /* 3. Verify format names & 5-ecosystem runtime mapping */
+    /* 3. Verify format names & multi-ecosystem runtime mapping */
     if (strcmp(kira_uad_format_name(KIRA_FMT_IOS_IPA), "ios-ipa") != 0) return -28;
     if (strcmp(kira_uad_runtime_name(KIRA_FMT_ELF64), "Native Linux") != 0) return -29;
     if (strcmp(kira_uad_runtime_name(KIRA_FMT_WIN_EXE), "Proton/Wine+DXVK/VKD3D") != 0) return -30;
@@ -570,6 +780,59 @@ int kira_uad_w32_selftest(void) {
     }
     if (kira_uad_build_envelope(KIRA_FMT_KIRA, true, false, 0ULL, 0ULL, 0ULL, NULL) != -EINVAL) {
         return -46;
+    }
+
+    /* 7. Verify Apple (.app/.dmg/.pkg/.metallib/.ipa) + PWA descriptors & hints */
+    if (kira_uad_classify_buf(m_metallib, sizeof(m_metallib), "default.metallib") != KIRA_FMT_MAC_METALLIB) {
+        return -47;
+    }
+    if (kira_uad_classify_buf(m_macapp_z, sizeof(m_macapp_z) - 1U, "Demo.app.zip") != KIRA_FMT_MAC_APP) {
+        return -48;
+    }
+    if (kira_uad_classify_buf(m_pwa, sizeof(m_pwa) - 1U, "manifest.webmanifest") != KIRA_FMT_PWA) {
+        return -49;
+    }
+    if (!kira_uad_is_apple_format(KIRA_FMT_MAC_APP) ||
+        !kira_uad_is_apple_format(KIRA_FMT_MAC_DMG) ||
+        !kira_uad_is_apple_format(KIRA_FMT_MAC_PKG) ||
+        !kira_uad_is_apple_format(KIRA_FMT_MAC_METALLIB) ||
+        !kira_uad_is_apple_format(KIRA_FMT_IOS_IPA)) {
+        return -50;
+    }
+    if (kira_uad_is_apple_format(KIRA_FMT_ELF64) ||
+        kira_uad_is_apple_format(KIRA_FMT_WIN_EXE) ||
+        kira_uad_is_apple_format(KIRA_FMT_ANDROID_APK) ||
+        kira_uad_is_apple_format(KIRA_FMT_PWA) ||
+        kira_uad_is_apple_format(KIRA_FMT_UNKNOWN)) {
+        return -51;
+    }
+    if (strcmp(kira_uad_apple_runtime_hint(KIRA_FMT_MAC_APP), "darwin-macho+metal-vk") != 0 ||
+        strcmp(kira_uad_apple_runtime_hint(KIRA_FMT_MAC_DMG), "darwin-macho+metal-vk") != 0 ||
+        strcmp(kira_uad_apple_runtime_hint(KIRA_FMT_MAC_PKG), "darwin-macho+metal-vk") != 0 ||
+        strcmp(kira_uad_apple_runtime_hint(KIRA_FMT_MAC_METALLIB), "darwin-metallib+metal-vk") != 0 ||
+        strcmp(kira_uad_apple_runtime_hint(KIRA_FMT_IOS_IPA), "ios-ipa+uikit-wayland") != 0 ||
+        kira_uad_apple_runtime_hint(KIRA_FMT_ELF64) != NULL ||
+        kira_uad_apple_runtime_hint(KIRA_FMT_PWA) != NULL ||
+        kira_uad_apple_runtime_hint(KIRA_FMT_UNKNOWN) != NULL) {
+        return -52;
+    }
+    if (strcmp(kira_uad_format_name(KIRA_FMT_MAC_METALLIB), "mac-metallib") != 0 ||
+        strcmp(kira_uad_format_name(KIRA_FMT_PWA), "pwa") != 0 ||
+        strcmp(kira_uad_runtime_name(KIRA_FMT_MAC_METALLIB), "Darling/Metal-VK") != 0 ||
+        strcmp(kira_uad_runtime_name(KIRA_FMT_PWA), "WebEngine/PWA") != 0) {
+        return -53;
+    }
+    if (kira_uad_build_envelope(KIRA_FMT_MAC_METALLIB, true, false,
+                                UINT64_MAX, UINT64_MAX, UINT64_MAX, &env) != 0 ||
+        env.cap_effective != KIRA_UAD_CAP_CEIL_METALLIB ||
+        env.tier != KIRA_TIER_CAPSULE_DISPOSABLE) {
+        return -54;
+    }
+    if (kira_uad_build_envelope(KIRA_FMT_PWA, false, false,
+                                UINT64_MAX, UINT64_MAX, UINT64_MAX, &env) != 0 ||
+        env.cap_effective != KIRA_UAD_CAP_CEIL_PWA ||
+        env.tier != KIRA_TIER_MICROVM_DISPOSABLE) {
+        return -55;
     }
 
     return 0;

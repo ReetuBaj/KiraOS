@@ -191,7 +191,8 @@ static void test_synthetic_cpu_dmi_usb(void) {
     /* Cleanup synthetic fixtures */
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf %s", base_dir);
-    (void)system(cmd);
+    int sys_rc = system(cmd);
+    (void)sys_rc;
 }
 
 static void test_dmi_and_usb_graceful_fallbacks(void) {

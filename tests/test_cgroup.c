@@ -388,7 +388,8 @@ static void test_z4_app_freeze_kill_locks_reclaim(void) {
         (void)fcntl(lfd, F_SETLK, &fl);
         close(lfd);
         tok = '3';
-        (void)write(c2p[1], &tok, 1);
+        ssize_t wr = write(c2p[1], &tok, 1);
+        (void)wr;
         close(c2p[1]);
         close(p2c[0]);
         _exit(0);

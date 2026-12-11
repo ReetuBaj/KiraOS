@@ -4087,6 +4087,44 @@ else
 fi
 
 # ------------------------------------------------------------------------------
+# Check 91: Wave 33 Team 3 RFC-W33-T3 macOS/iOS First-Class Runtime & _FORTIFY_SOURCE=3 Guardrails
+# ------------------------------------------------------------------------------
+if [[ -f include/kira_plist.h && -f src/kira_plist.c ]] \
+    && [[ -f include/kira_mac_bundle.h && -f src/kira_mac_bundle.c ]] \
+    && [[ -f include/kira_darwin_abi.h && -f src/kira_darwin_abi.c ]] \
+    && [[ -f include/kira_metal_vk.h && -f src/kira_metal_vk.c ]] \
+    && [[ -f include/kira_ipa.h && -f src/kira_ipa.c ]] \
+    && [[ -f include/kira_ios_sandbox.h && -f src/kira_ios_sandbox.c ]] \
+    && [[ -f include/kira_ios_uikit_bridge.h && -f src/kira_ios_uikit_bridge.c ]] \
+    && grep -q "KIRA_IPA_ERR_FAIRPLAY_ENCRYPTED" src/kira_ipa.c \
+    && grep -q "O_NOFOLLOW" src/kira_mac_bundle.c \
+    && [[ -f scripts/kira-apple-launch.sh ]] \
+    && [[ -f tests/test_w33_mac_bundle.c ]] \
+    && [[ -f tests/test_w33_darwin_metal.c ]] \
+    && [[ -f tests/test_w33_ios_runtime.c ]]; then
+    pass "Check 91a: RFC-W33-T3 static guardrails verified (7 macOS/iOS headers+sources, FairPlay fail-closed, O_NOFOLLOW confinement, kira-apple-launch.sh, 3 W33 tests)"
+else
+    fail "Check 91a: RFC-W33-T3 static guardrail failed (W33-T3 headers/sources, KIRA_IPA_ERR_FAIRPLAY_ENCRYPTED, O_NOFOLLOW, scripts/kira-apple-launch.sh, or W33 tests)"
+fi
+
+w33_t3_run_rc=0
+w33_t3_run_out="$(./build/kira-run --selftest 2>&1)" || w33_t3_run_rc=$?
+w33_t3_apple_rc=0
+w33_t3_apple_out="$(env -u BASH_ENV bash scripts/kira-apple-launch.sh --w33-check 2>&1)" || w33_t3_apple_rc=$?
+w33_t3_bytes=0
+for b in build/kira-compositor build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-ctl; do
+    sz=$(stat -c%s "$b" 2>/dev/null || echo 9999999)
+    w33_t3_bytes=$((w33_t3_bytes + sz))
+done
+if [[ "$w33_t3_run_rc" -eq 0 && "$w33_t3_run_out" == *'RFC-W33-T3 Apple/Darwin/Metal-VK/iOS selftest'* ]] \
+    && [[ "$w33_t3_apple_rc" -eq 0 ]] \
+    && [[ "$w33_t3_bytes" -le 4194304 ]]; then
+    pass "Check 91b: Live kira-run --selftest RFC-W33-T3 PASS, kira-apple-launch.sh --w33-check PASS & 6-binary ELF ${w33_t3_bytes} B <= 4.000 MiB"
+else
+    fail "Check 91b: RFC-W33-T3 live selftest, kira-apple-launch.sh --w33-check, or 4.000 MiB ELF cap failed (run_rc=${w33_t3_run_rc}, apple_rc=${w33_t3_apple_rc}, total=${w33_t3_bytes})"
+fi
+
+# ------------------------------------------------------------------------------
 # Summary
 # ------------------------------------------------------------------------------
 echo ""

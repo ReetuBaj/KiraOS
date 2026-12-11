@@ -603,7 +603,8 @@ static void test_m8_diff_path_reject_and_sanitization(void) {
     /* TOCTOU drift detection: create target.txt behind preview's back */
     int fd = openat(dirfd, "target.txt", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (fd >= 0) {
-        (void)write(fd, "raced-content\n", 14U);
+        ssize_t wr = write(fd, "raced-content\n", 14U);
+        (void)wr;
         close(fd);
     }
     CHECK(kira_aishell_apply_diff_with_wal(key, &prev, 42ULL, 1500000000ULL) == -ESTALE,

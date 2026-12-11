@@ -7,7 +7,10 @@
 
 /*
  * KiraOS v0.1.0-alpha — Wave 32 (N94: CST-UAD)
- * 14-Format Universal App Dispatcher + Hybrid Disposable Capsule/MicroVM Tiering.
+ * Universal App Dispatcher + Hybrid Disposable Capsule/MicroVM Tiering.
+ * First-class format/runtime descriptors for Native Kira, Linux (ELF64/AppImage/
+ * DEB/RPM), Windows (PE/MSI/MSIX), Android (APK/AAB/XAPK), macOS (DMG/PKG/APP/
+ * MetalLib), iOS (IPA), and PWA.
  * Pure C11, 0 B static BSS, zero external dependencies.
  */
 
@@ -47,8 +50,12 @@ typedef enum {
     KIRA_FMT_MAC_DMG,
     KIRA_FMT_MAC_PKG,
     KIRA_FMT_MAC_APP,
-    KIRA_FMT_IOS_IPA
+    KIRA_FMT_IOS_IPA,
+    KIRA_FMT_MAC_METALLIB,
+    KIRA_FMT_PWA
 } kira_uad_format_t;
+
+typedef kira_uad_format_t kira_uad_fmt_t;
 
 typedef enum {
     KIRA_TIER_CAPSULE_DISPOSABLE = 1, /* <5 ms OverlayFS + Landlock + Seccomp capsule */
@@ -67,12 +74,27 @@ typedef struct {
     uint8_t               sha256_prefix[16];
 } kira_exec_envelope_t;
 
+/* First-class immutable format/runtime descriptor stored in .rodata (0 B BSS). */
+typedef struct {
+    kira_uad_format_t fmt;
+    const char       *name;            /* Canonical short name (e.g. "mac-app", "ios-ipa") */
+    const char       *ecosystem;       /* "kira", "linux", "windows", "android", "macos", "ios", "web", "unknown" */
+    const char       *runtime_name;    /* Human-readable runtime name */
+    const char       *runtime_hint;    /* Execution/translation pipeline hint */
+    const char       *extensions;      /* Comma-separated canonical extensions */
+    uint64_t          cap_ceiling;     /* Monotonic capability ceiling bitmask */
+    bool              is_apple;        /* True for macOS & iOS formats */
+    bool              is_foreign;      /* True for non-native formats */
+    bool              blocks_postinst; /* True for foreign installer packages */
+} kira_uad_format_desc_t;
+
 /*
  * Classify an in-memory buffer by real magic bytes and optional filename hint.
  * Checks KIRA, ELF64/AppImage (AI\x02), DEB (!<arch>\n), RPM (\xed\xab\xee\xdb),
  * WIN_EXE (MZ), WIN_MSI (\xd0\xcf\x11\xe0), ZIP containers (PK\x03\x04 +
- * embedded markers or extension for MSIX/APK/AAB/XAPK/IPA), MAC_PKG (xar!),
- * MAC_DMG (koly trailer), and Mach-O MAC_APP (0xFEEDFACF / 0xCAFEBABE).
+ * embedded markers or extension for MSIX/APK/AAB/XAPK/IPA/MAC_APP), MAC_PKG
+ * (xar!), MAC_METALLIB (MTLB), MAC_DMG (koly trailer), Mach-O MAC_APP
+ * (0xFEEDFACF / 0xFEEDFACE / 0xCAFEBABE / 0xCAFEBABF), and PWA web manifests.
  */
 kira_uad_format_t kira_uad_classify_buf(const uint8_t *buf, size_t len,
                                         const char *filename_hint);
@@ -84,11 +106,26 @@ kira_uad_format_t kira_uad_classify_buf(const uint8_t *buf, size_t len,
  */
 kira_uad_format_t kira_uad_classify_fd(int fd, const char *filename_hint);
 
+/* Return immutable format/runtime descriptor (never NULL; falls back to UNKNOWN). */
+const kira_uad_format_desc_t *kira_uad_describe(kira_uad_fmt_t fmt);
+
 /* Return canonical short name for a format enum value. */
 const char *kira_uad_format_name(kira_uad_format_t fmt);
 
-/* Return target execution runtime name across the 5 OS ecosystems. */
+/* Return target execution runtime name across all supported OS ecosystems. */
 const char *kira_uad_runtime_name(kira_uad_format_t fmt);
+
+/* Return true if fmt is a macOS or iOS Apple ecosystem format. */
+bool kira_uad_is_apple_format(kira_uad_fmt_t fmt);
+
+/*
+ * Return Apple runtime/translation pipeline hint for macOS/iOS formats:
+ *   - Mach-O .app / .dmg / .pkg -> "darwin-macho+metal-vk"
+ *   - Metal shader .metallib    -> "darwin-metallib+metal-vk"
+ *   - iOS .ipa                  -> "ios-ipa+uikit-wayland"
+ * Returns NULL for non-Apple or unknown formats.
+ */
+const char *kira_uad_apple_runtime_hint(kira_uad_fmt_t fmt);
 
 /*
  * Build a fail-closed execution envelope with monotonic capability attenuation:
@@ -108,8 +145,9 @@ int kira_uad_build_envelope(kira_uad_format_t fmt,
 
 /*
  * Wave 32 self-test verifying all formats, zero-TOCTOU FD classification,
- * monotonic capability attenuation, postinst blocking, and Capsule vs MicroVM
- * isolation tiering. Returns 0 on pass, negative error code on failure.
+ * Apple runtime descriptors/hints, monotonic capability attenuation, postinst
+ * blocking, and Capsule vs MicroVM isolation tiering.
+ * Returns 0 on pass, negative error code on failure.
  */
 int kira_uad_w32_selftest(void);
 

@@ -460,7 +460,8 @@ static void test_dev_transceive_chunked_and_timeout(void) {
                 size_t chunks[4] = { 3u, 7u, 10u, 16u };
                 size_t off = 0u;
                 for (int i = 0; i < 4; ++i) {
-                    (void)write(sv[1], tx + off, chunks[i]);
+                    ssize_t wr = write(sv[1], tx + off, chunks[i]);
+                    (void)wr;
                     off += chunks[i];
                     sleep_ms(10L);
                 }
@@ -490,9 +491,11 @@ static void test_dev_transceive_chunked_and_timeout(void) {
     if (pid == 0) {
         close(sv[0]);
         uint8_t rx[64];
-        (void)read(sv[1], rx, sizeof(rx));
+        ssize_t rr = read(sv[1], rx, sizeof(rx));
+        (void)rr;
         static const uint8_t partial_hdr[4] = { 0x80, 0x01, 0x00, 0x00 };
-        (void)write(sv[1], partial_hdr, sizeof(partial_hdr));
+        ssize_t wr = write(sv[1], partial_hdr, sizeof(partial_hdr));
+        (void)wr;
         sleep_ms(300L);
         close(sv[1]);
         _exit(0);
@@ -512,11 +515,13 @@ static void test_dev_transceive_chunked_and_timeout(void) {
     if (pid == 0) {
         close(sv[0]);
         uint8_t rx[64];
-        (void)read(sv[1], rx, sizeof(rx));
+        ssize_t rr = read(sv[1], rx, sizeof(rx));
+        (void)rr;
         static const uint8_t hdr_only[10] = {
             0x80, 0x01, 0x00, 0x00, 0x00, 0x24, 0x00, 0x00, 0x00, 0x00
         };
-        (void)write(sv[1], hdr_only, sizeof(hdr_only));
+        ssize_t wr = write(sv[1], hdr_only, sizeof(hdr_only));
+        (void)wr;
         close(sv[1]);
         _exit(0);
     }

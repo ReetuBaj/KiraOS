@@ -295,7 +295,8 @@ static void on_combo_timer(kira_loop_t *loop, kira_timer_id_t id, void *ud) {
     (void)id;
     ctx->ticks++;
     char ch = (char)('A' + (ctx->ticks - 1));
-    (void)write(ctx->write_fd, &ch, 1u);
+    ssize_t wr = write(ctx->write_fd, &ch, 1u);
+    (void)wr;
 }
 
 static void on_combo_pipe_read(kira_loop_t *loop, int fd, uint32_t revents, void *ud) {

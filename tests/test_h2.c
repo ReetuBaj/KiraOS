@@ -76,7 +76,10 @@ static int g_tests_failed = 0;
  * 1. Connection Preface & Diagnostics
  * ------------------------------------------------------------------------- */
 static void test_preface_and_names(void) {
-    const uint8_t preface[24] = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+    const uint8_t preface[24] = {
+        'P', 'R', 'I', ' ', '*', ' ', 'H', 'T', 'T', 'P', '/', '2',
+        '.', '0', '\r', '\n', '\r', '\n', 'S', 'M', '\r', '\n', '\r', '\n'
+    };
     ASSERT_TRUE(kira_h2_check_preface(preface, sizeof(preface)));
     ASSERT_TRUE(!kira_h2_check_preface(preface, 23));
     ASSERT_TRUE(!kira_h2_check_preface(NULL, 24));

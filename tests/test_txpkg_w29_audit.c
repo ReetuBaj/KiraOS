@@ -65,7 +65,8 @@ static void rm_tree_tmp(const char *path) {
     char cmd[320];
     int n = snprintf(cmd, sizeof(cmd), "rm -rf -- '%s'", path);
     if (n > 0 && (size_t)n < sizeof(cmd)) {
-        (void)system(cmd);
+        int sys_rc = system(cmd);
+        (void)sys_rc;
     }
 }
 

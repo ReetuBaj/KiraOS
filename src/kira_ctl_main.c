@@ -4505,6 +4505,126 @@ cleanup:
     return exit_code;
 }
 
+typedef struct {
+    const char *kind;
+    const char *error;
+    uint64_t size_bytes;
+    bool ok;
+} kira_apple_audit_t;
+
+static __attribute__((noinline)) int kira_apple_audit_file(const char *path, kira_apple_audit_t *out) {
+    out->kind = "unknown";
+    out->error = NULL;
+    out->size_bytes = 0ULL;
+    out->ok = false;
+
+    if (!path || !path[0]) {
+        out->error = "invalid_path";
+        return -1;
+    }
+    for (const char *p = path; *p; p++) {
+        if (p[0] == '.' && p[1] == '.' &&
+            (p == path || p[-1] == '/') &&
+            (p[2] == '\0' || p[2] == '/')) {
+            out->error = "path_traversal";
+            return -1;
+        }
+    }
+
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) {
+        out->error = (errno == ELOOP) ? "symlink_rejected"
+                   : (errno == ENOENT) ? "not_found"
+                   : "open_failed";
+        return -1;
+    }
+
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        out->error = "not_regular_file";
+        return -1;
+    }
+
+    out->size_bytes = (st.st_size > 0) ? (uint64_t)st.st_size : 0ULL;
+    out->ok = true;
+    if (st.st_size <= 0) {
+        close(fd);
+        out->kind = "empty";
+        return 0;
+    }
+
+    const char *kind = NULL;
+    unsigned char hdr[64];
+    ssize_t hn;
+    do { hn = pread(fd, hdr, sizeof(hdr), 0); } while (hn < 0 && errno == EINTR);
+    if (hn >= 4) {
+        uint32_t m = ((uint32_t)hdr[0] << 24) | ((uint32_t)hdr[1] << 16) |
+                     ((uint32_t)hdr[2] << 8)  |  (uint32_t)hdr[3];
+        if (m == 0xFEEDFACFU || m == 0xCFFAEDFEU) {
+            kind = "macho64";
+        } else if (m == 0xCAFEBABEU || m == 0xBEBAFECAU) {
+            kind = "macho_universal";
+        } else if (m == 0x4D544C42U) { /* MTLB */
+            kind = "metallib";
+        } else if (m == 0x504B0304U) { /* PK\x03\x04 */
+            kind = "ipa_zip";
+        } else if (hn >= 8 && memcmp(hdr, "bplist00", 8) == 0) {
+            kind = "plist_binary";
+        } else {
+            size_t off = ((size_t)hn >= 3U && hdr[0] == 0xEFU && hdr[1] == 0xBBU && hdr[2] == 0xBFU) ? 3U : 0U;
+            while (off < (size_t)hn &&
+                   (hdr[off] == ' ' || hdr[off] == '\t' || hdr[off] == '\r' || hdr[off] == '\n')) {
+                off++;
+            }
+            size_t rem = (size_t)hn - off;
+            if ((rem >= 5U && memcmp(hdr + off, "<?xml", 5) == 0) ||
+                (rem >= 6U && memcmp(hdr + off, "<plist", 6) == 0)) {
+                kind = "plist_xml";
+            }
+        }
+    }
+
+    if (!kind && st.st_size >= 4) {
+        unsigned char tail[512];
+        off_t tail_off = (st.st_size > 512) ? (st.st_size - 512) : 0;
+        size_t tail_want = (size_t)(st.st_size - tail_off);
+        ssize_t tn;
+        do { tn = pread(fd, tail, tail_want, tail_off); } while (tn < 0 && errno == EINTR);
+        if (tn >= 4 && memmem(tail, (size_t)tn, "koly", 4) != NULL) {
+            kind = "udif_dmg";
+        }
+    }
+
+    if (kind) out->kind = kind;
+    close(fd);
+    return 0;
+}
+
+static int cmd_apple_audit(const char *path, bool json_mode) {
+    kira_apple_audit_t res;
+    (void)kira_apple_audit_file(path, &res);
+
+    if (json_mode) {
+        printf("{\"ok\":%s,\"path\":", res.ok ? "true" : "false");
+        json_write_string(stdout, path ? path : "");
+        if (res.error) {
+            printf(",\"kind\":\"%s\",\"size_bytes\":%llu,\"error\":\"%s\"}\n",
+                   res.kind, (unsigned long long)res.size_bytes, res.error);
+        } else {
+            printf(",\"kind\":\"%s\",\"size_bytes\":%llu}\n",
+                   res.kind, (unsigned long long)res.size_bytes);
+        }
+    } else if (res.ok) {
+        printf("[kira-ctl] apple-audit: ok=true kind=%s size=%llu path=%s\n",
+               res.kind, (unsigned long long)res.size_bytes, path);
+    } else {
+        printf("[kira-ctl] apple-audit: ok=false error=%s path=%s\n",
+               res.error ? res.error : "unknown", path ? path : "");
+    }
+    return res.ok ? 0 : 1;
+}
+
 static int cmd_selftest(void) {
     printf("[kira-ctl] Running KiraOS v%s self-test suite...\n", KIRA_CTL_VERSION);
 
@@ -5000,6 +5120,48 @@ static int cmd_selftest(void) {
         return 1;
     }
     printf("[kira-ctl] RFC-W31-T1 SCX-WATCH PASS (Check 86)\n");
+    {
+        char tmpl[] = "/tmp/kira_ctl_apple_XXXXXX";
+        int afd = mkstemp(tmpl);
+        if (afd < 0) {
+            fprintf(stderr, "[kira-ctl] SELFTEST FAIL: mkstemp() failed for apple-audit\n");
+            return 1;
+        }
+        static const struct {
+            char data[8];
+            uint8_t len;
+            uint16_t off;
+            char want[16];
+        } k_pos[] = {
+            {{'\xCF','\xFA','\xED','\xFE'}, 4U, 0U,   "macho64"},
+            {"MTLB",                         4U, 0U,   "metallib"},
+            {{'P','K','\x03','\x04'},       4U, 0U,   "ipa_zip"},
+            {"bplist00",                     8U, 0U,   "plist_binary"},
+            {"<?xml",                        5U, 0U,   "plist_xml"},
+            {"koly",                         4U, 508U, "udif_dmg"},
+            {"",                             0U, 0U,   "empty"},
+        };
+        kira_apple_audit_t ar;
+        bool ok = true;
+        for (size_t i = 0U; i < sizeof(k_pos) / sizeof(k_pos[0]) && ok; i++) {
+            ok = (ftruncate(afd, 0) == 0) &&
+                 (k_pos[i].len == 0U ||
+                  pwrite(afd, k_pos[i].data, k_pos[i].len, (off_t)k_pos[i].off) == (ssize_t)k_pos[i].len) &&
+                 (kira_apple_audit_file(tmpl, &ar) == 0 && ar.ok && strcmp(ar.kind, k_pos[i].want) == 0);
+        }
+        if (ok) {
+            ok = (kira_apple_audit_file("/tmp/../etc/passwd", &ar) != 0 && !ar.ok) &&
+                 (kira_apple_audit_file("/tmp", &ar) != 0 && !ar.ok) &&
+                 (kira_apple_audit_file("/tmp/kira_ctl_missing_w33", &ar) != 0 && !ar.ok);
+        }
+        close(afd);
+        unlink(tmpl);
+        if (!ok) {
+            fprintf(stderr, "[kira-ctl] SELFTEST FAIL: apple-audit selftest failed\n");
+            return 1;
+        }
+    }
+    printf("[kira-ctl] RFC-W33-T1 APPLE-AUDIT PASS\n");
 
     printf("[kira-ctl] SELFTEST PASS (status + security-audit + run-plan game.exe + doctor + hardware-telemetry + ota-status + ota-rollback + [::1] Host + RFC9112 headers + http_recv_deadline + token-ct + token-ws-reject + memzero + service-name + --json)\n");
     return 0;
@@ -5169,6 +5331,7 @@ static void print_usage(const char *prog) {
     printf("  %s [--json] diag-view [--json]\n", prog);
     printf("  %s [--json] policy-status [--json]\n", prog);
     printf("  %s [--json] sched-status [--sys-root <dir>] [--json]\n", prog);
+    printf("  %s [--json] apple-audit <path> [--json]\n", prog);
     printf("  %s serve-http <port> [--max-reqs N] [--init-sock <sock>] [--auth-token-file <path>]\n", prog);
     printf("  %s --selftest\n", prog);
 }
@@ -5850,6 +6013,24 @@ int main(int argc, char **argv) {
             }
         }
         return cmd_sched_status(sys_root, json_mode);
+    }
+    if (strcmp(cmd, "apple-audit") == 0) {
+        const char *target = NULL;
+        for (int i = arg_idx + 1; i < argc; i++) {
+            if (strcmp(argv[i], "--json") == 0) {
+                json_mode = true;
+            } else if (argv[i][0] != '-' && !target) {
+                target = argv[i];
+            } else {
+                fprintf(stderr, "[kira-ctl] Unexpected argument for apple-audit: %s\n", argv[i]);
+                return 1;
+            }
+        }
+        if (!target) {
+            fprintf(stderr, "Usage: %s apple-audit <path> [--json]\n", argv[0]);
+            return 1;
+        }
+        return cmd_apple_audit(target, json_mode);
     }
 
     if (!json_mode && strcmp(cmd, "serve-http") == 0) {

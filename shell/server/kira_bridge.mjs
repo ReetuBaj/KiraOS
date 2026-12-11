@@ -5932,6 +5932,43 @@ async function handleApiGamemodeLaunch(req, res) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// RFC-W33-T3: Read-Only Apple Runtime Capability Telemetry
+// ---------------------------------------------------------------------------
+
+const APPLE_RUNTIME_MODULES = Object.freeze([
+  'kira_plist',
+  'kira_mac_bundle',
+  'kira_darwin_abi',
+  'kira_metal_vk',
+  'kira_ipa',
+  'kira_ios_sandbox',
+  'kira_ios_uikit_bridge',
+]);
+
+function handleApiAppleRuntime(res) {
+  const fexPresent = fs.existsSync('/usr/bin/FEXInterpreter');
+  const qemuAarch64Present =
+    fs.existsSync('/usr/bin/qemu-aarch64-static') ||
+    fs.existsSync('/usr/bin/qemu-aarch64');
+
+  sendJson(res, 200, {
+    ok: true,
+    version: `v${KIRA_SHELL_VERSION}`,
+    wave: 'RFC-W33-T3',
+    modules: [...APPLE_RUNTIME_MODULES],
+    darwin_syscall_lut_entries: 36,
+    metal_vk_bindless_sets: 4,
+    fairplay_policy: 'fail_closed',
+    host_arch: process.arch,
+    arm64_translators: {
+      fex: fexPresent,
+      qemu_aarch64: qemuAarch64Present,
+    },
+    timestamp: new Date().toISOString(),
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     let urlObj;
@@ -6205,6 +6242,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (method === 'GET' && pathname === '/api/sched-status') {
         await handleApiSchedStatus(res);
+        return;
+      }
+      if (method === 'GET' && pathname === '/api/apple-runtime') {
+        handleApiAppleRuntime(res);
         return;
       }
       sendJson(res, 404, { ok: false, error: `Unknown API route: ${method} ${pathname}` });
