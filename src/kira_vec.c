@@ -406,9 +406,13 @@ int kira_vec_rescore_int8_pread(int fd,
         return KIRA_VEC_ERR_ARGS;
     }
     size_t got = 0U;
-    while (got < total_bytes) {
+    while (got < total_bytes && got < sizeof(buf)) {
+        size_t max_rem = sizeof(buf) - got;
         size_t rem = total_bytes - got;
-        if (rem > sizeof(buf) - got) {
+        if (rem > max_rem) {
+            rem = max_rem;
+        }
+        if (rem == 0U || rem > sizeof(buf)) {
             return KIRA_VEC_ERR_IO;
         }
         ssize_t n = pread(fd, buf + got, rem, record_offset + (off_t)got);
@@ -418,11 +422,14 @@ int kira_vec_rescore_int8_pread(int fd,
             }
             return KIRA_VEC_ERR_IO;
         }
-        if (n == 0) {
-            /* Premature EOF / truncated file: reject cleanly without SIGBUS */
+        if (n == 0 || (size_t)n > rem) {
+            /* Premature EOF or short/invalid read: reject cleanly without SIGBUS */
             return KIRA_VEC_ERR_IO;
         }
         got += (size_t)n;
+    }
+    if (got != total_bytes) {
+        return KIRA_VEC_ERR_IO;
     }
 
     uint32_t magic = 0U;
