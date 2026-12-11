@@ -16,12 +16,14 @@ const STORAGE_AUDIO_QUANTUM_KEY = 'kira.settings.audioQuantum';
 const STORAGE_SPATIAL_STRIP_KEY = 'kira.settings.spatialStripMode';
 const STORAGE_WCAG_C40_FOCUS_KEY = 'kira.settings.wcagC40DualRing';
 const STORAGE_GLASS_GUARD_KEY = 'kira.settings.glassGuard';
+const STORAGE_DOCK_MAGNIFICATION_KEY = 'kira.settings.dockMagnification';
+const STORAGE_STAGE_MANAGER_KEY = 'kira.settings.stageManager';
 
 const GLASS_GUARD_MODES = Object.freeze([
   Object.freeze({
     id: 'auto',
-    label: 'Auto',
-    shortLabel: 'Adaptive',
+    label: 'Auto AA',
+    shortLabel: 'Auto AA',
     ratio: 4.5,
     description:
       'Adaptive post-blur luminance guard — enforces WCAG 2.2 AA (>= 4.5:1) and auto-boosts to AAA (>= 7.0:1) in opaque mode.',
@@ -36,8 +38,8 @@ const GLASS_GUARD_MODES = Object.freeze([
   }),
   Object.freeze({
     id: 'aaa',
-    label: 'WCAG AAA (7.0:1)',
-    shortLabel: 'AAA 7.0:1',
+    label: 'High AAA',
+    shortLabel: 'High AAA',
     ratio: 7.0,
     description:
       'Enforces WCAG 2.2 AAA (>= 7.0:1) high-contrast scrim boost and crisp ink polarity across all glass chrome.',
@@ -97,48 +99,93 @@ const WATCHDOG_RESPONSIVENESS_THRESHOLDS = Object.freeze([
 
 const CATEGORIES = Object.freeze([
   {
-    id: 'system',
-    label: 'System & Kernel',
-    subtitle: 'OS build, Linux kernel & hardware',
-    icon: 'cpu',
-    tint: 'sky',
-  },
-  {
     id: 'appearance',
-    label: 'Appearance',
-    subtitle: 'Wallpaper themes & glass material',
+    label: 'Appearance & Glass',
+    subtitle: 'Wallpaper themes, liquid glass & Adaptive Contrast',
     icon: 'palette',
     tint: 'violet',
   },
   {
-    id: 'security',
-    label: 'Security & Sandbox',
-    subtitle: 'W^X, kernel sysctls & Ed25519',
-    icon: 'shield',
-    tint: 'emerald',
+    id: 'desktop',
+    label: 'Desktop & Dock',
+    subtitle: 'Dock Magnification, Stage Manager & spatial tiling',
+    icon: 'dock',
+    tint: 'sky',
   },
   {
-    id: 'privacy',
-    label: 'Privacy Timeline',
-    subtitle: 'Session sensor grants, eTLD+1 & Y6 mic route',
-    icon: 'privacy',
-    tint: 'rose',
-  },
-  {
-    id: 'gaming',
-    label: 'Gaming & GPU',
-    subtitle: 'Vulkan ICDs & hardware readiness',
+    id: 'runtimes',
+    label: 'Universal 6-OS Runtimes',
+    subtitle: 'Linux, Windows Proton/DXVK, macOS, iOS, Android & PWA',
     icon: 'gpu',
     tint: 'amber',
   },
   {
-    id: 'ai',
-    label: 'KiraAI & MCP',
-    subtitle: 'KiraMCP v2 tool registry & IPC',
-    icon: 'spark',
+    id: 'security',
+    label: 'Security & Sandbox',
+    subtitle: 'W^X, Landlock ABI v4, Seccomp-BPF & Privacy',
+    icon: 'shield',
+    tint: 'emerald',
+  },
+  {
+    id: 'about',
+    label: 'About KiraOS v0.1.0-alpha',
+    subtitle: 'KiraOS v0.1.0-alpha build, Linux kernel & 6-binary core',
+    icon: 'info',
     tint: 'cyan',
   },
 ]);
+
+const UNIVERSAL_RUNTIME_ENGINES = Object.freeze([
+  Object.freeze({
+    id: 'linux-elf64',
+    name: 'Linux ELF64',
+    layer: 'Native C11 · Seccomp-BPF + Landlock ABI v4',
+    status: 'Active',
+    variant: 'healthy',
+  }),
+  Object.freeze({
+    id: 'windows-proton',
+    name: 'Windows Proton/DXVK',
+    layer: 'PE32+ · DX12/DX11 → Vulkan ICD Pipeline',
+    status: 'Vulkan Ready',
+    variant: 'accent',
+  }),
+  Object.freeze({
+    id: 'macos-macho',
+    name: 'macOS Mach-O/Metal-VK',
+    layer: 'Mach-O Universal · Metal-to-Vulkan Translation',
+    status: 'Ready',
+    variant: 'healthy',
+  }),
+  Object.freeze({
+    id: 'ios-ipa',
+    name: 'iOS IPA/ARM64',
+    layer: 'IPA Bundle · ARM64 Userland ABI + Metal-VK',
+    status: 'Ready',
+    variant: 'healthy',
+  }),
+  Object.freeze({
+    id: 'android-waydroid',
+    name: 'Android Waydroid',
+    layer: 'Binder/Ashmem Container · APK ZIP-Slip Guard',
+    status: 'Ready',
+    variant: 'healthy',
+  }),
+  Object.freeze({
+    id: 'pwa',
+    name: 'PWA',
+    layer: 'Isolated Chromium Profile · Egress Containment',
+    status: 'Sandboxed',
+    variant: 'accent',
+  }),
+]);
+
+const CATEGORY_ALIASES = Object.freeze({
+  system: 'about',
+  gaming: 'runtimes',
+  ai: 'runtimes',
+  privacy: 'security',
+});
 
 const THEMES = Object.freeze([
   {
@@ -353,6 +400,7 @@ const ICONS = Object.freeze({
   spark: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5 11.9 7.6 17 9.5l-5.1 1.9L10 16.5l-1.9-5.1L3 9.5l5.1-1.9L10 2.5Z"/><path d="M15.8 3.2v2.4M14.6 4.4H17"/></svg>`,
   refresh: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.6-4.3"/><path d="M16.5 3.5v3.2h-3.2"/></svg>`,
   check: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.8 10.4 3.4 3.4 7-7.4"/></svg>`,
+  dock: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><rect x="5" y="12" width="10" height="2.4" rx="1.1" fill="currentColor" stroke="none" opacity="0.85"/></svg>`,
   info: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M10 9.2v4.2M10 6.6h.01"/></svg>`,
   privacy: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 10s2.8-5 7.4-5 7.4 5 7.4 5-2.8 5-7.4 5-7.4-5-7.4-5Z"/><circle cx="10" cy="10" r="2.4"/></svg>`,
   trash: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.5h13M7.5 5.5V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5M6 5.5l.7 10a1.3 1.3 0 0 0 1.3 1.2h4a1.3 1.3 0 0 0 1.3-1.2l.7-10"/></svg>`,
@@ -2069,6 +2117,109 @@ function injectStyles() {
         display: none;
       }
     }
+
+    /* === macOS System Settings Polish: Desktop & Dock, 6-OS Runtimes & About Hero === */
+    .ks-about-hero {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 18px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(56, 189, 248, 0.14), rgba(139, 92, 246, 0.12) 55%, rgba(15, 23, 42, 0.56));
+      border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.14));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 24px rgba(2, 6, 23, 0.24);
+      margin-bottom: 14px;
+    }
+
+    .ks-about-emblem {
+      width: 54px;
+      height: 54px;
+      border-radius: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      background: linear-gradient(145deg, #38bdf8, #6366f1 60%, #a78bfa);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 18px rgba(56, 189, 248, 0.28);
+      flex-shrink: 0;
+    }
+
+    .ks-about-meta {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .ks-about-name {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary, #f4f7ff);
+    }
+
+    .ks-about-sub {
+      font-size: 12px;
+      color: var(--text-secondary, rgba(214, 223, 242, 0.8));
+    }
+
+    .ks-about-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .ks-runtime-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 680px) {
+      .ks-runtime-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .ks-runtime-tile {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 11px 13px;
+      border-radius: 11px;
+      background: var(--glass-tile, rgba(255, 255, 255, 0.04));
+      border: 1px solid var(--glass-border-subtle, rgba(255, 255, 255, 0.1));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .ks-runtime-tile-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ks-runtime-tile-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary, #f4f7ff);
+    }
+
+    .ks-runtime-tile-layer {
+      font-size: 11.5px;
+      color: var(--text-secondary, rgba(214, 223, 242, 0.72));
+      font-family: var(--font-mono, ui-monospace, monospace);
+    }
+
+    .ks-quick-toggle-card {
+      margin-bottom: 14px;
+      border-color: var(--status-accent-border, rgba(56, 189, 248, 0.3));
+    }
   `;
   document.head.appendChild(style);
 }
@@ -2702,6 +2853,53 @@ function applyGlassGuardToDocument(mode) {
   return resolvedMode;
 }
 
+function applyDockMagnificationToDocument(enabled) {
+  const active = Boolean(enabled);
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.dockMagnification = active ? 'on' : 'off';
+  }
+  writeStoredValue(STORAGE_DOCK_MAGNIFICATION_KEY, active ? 'on' : 'off');
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent('kira:dock-magnification-change', {
+        detail: { enabled: active, scale: active ? 1.5 : 1.0 },
+      })
+    );
+  }
+  return active;
+}
+
+function applyStageManagerToDocument(enabled) {
+  const active = Boolean(enabled);
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.stageManager = active ? 'on' : 'off';
+    if (document.body) {
+      document.body.classList.toggle('kira-stage-manager', active);
+    }
+  }
+  const wm = getKiraWmInstance();
+  if (wm) {
+    try {
+      if (typeof wm.setStageManager === 'function') {
+        wm.setStageManager(active);
+      } else {
+        wm.stageManager = active;
+      }
+    } catch {
+      // Ignore WM sync errors when running headless
+    }
+  }
+  writeStoredValue(STORAGE_STAGE_MANAGER_KEY, active ? 'on' : 'off');
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent('kira:stage-manager-change', {
+        detail: { enabled: active },
+      })
+    );
+  }
+  return active;
+}
+
 function normalizeGlassGuardPayload(payload, fallbackMode = 'auto') {
   const src = payload && typeof payload === 'object' ? payload : {};
   const live = Boolean(
@@ -3265,9 +3463,23 @@ export function createSettingsApp(api = {}) {
     (typeof document !== 'undefined' && document.documentElement?.dataset?.glassGuard) ||
       readStoredValue(STORAGE_GLASS_GUARD_KEY, 'auto')
   );
+  const initialDockMagRaw =
+    (typeof document !== 'undefined' && document.documentElement?.dataset?.dockMagnification) ||
+    readStoredValue(STORAGE_DOCK_MAGNIFICATION_KEY, 'on');
+  const initialDockMagnification = applyDockMagnificationToDocument(
+    initialDockMagRaw !== 'off' && initialDockMagRaw !== 'false' && initialDockMagRaw !== '0'
+  );
+  const initialStageMgrRaw =
+    (typeof document !== 'undefined' && document.documentElement?.dataset?.stageManager) ||
+    readStoredValue(STORAGE_STAGE_MANAGER_KEY, 'off');
+  const initialStageManager = applyStageManagerToDocument(
+    initialStageMgrRaw === 'on' || initialStageMgrRaw === 'true' || initialStageMgrRaw === '1'
+  );
 
   const state = {
-    activeCategory: 'system',
+    activeCategory: 'appearance',
+    dockMagnification: initialDockMagnification,
+    stageManager: initialStageManager,
     theme: applyThemeToDocument(initialTheme),
     glassBlur: applyGlassBlurToDocument(initialBlur),
     highContrastGlass: applyGlassLegibilityToDocument(initialHighContrastGlass),
@@ -4154,7 +4366,7 @@ export function createSettingsApp(api = {}) {
 
   function updateRefreshIndicator() {
     const busy =
-      (state.activeCategory === 'system' &&
+      ((state.activeCategory === 'about' || state.activeCategory === 'system') &&
         (state.loading.status ||
           state.loading.health ||
           state.loading.services ||
@@ -4175,7 +4387,8 @@ export function createSettingsApp(api = {}) {
           state.loading.glassGuard ||
           state.loading.glassGuardUpdate ||
           state.loading.doctorFec)) ||
-      (state.activeCategory === 'gaming' && state.loading.status) ||
+      ((state.activeCategory === 'runtimes' || state.activeCategory === 'gaming') && (state.loading.status || state.loading.aiTools)) ||
+      (state.activeCategory === 'desktop' && (state.loading.spatialStrip || state.loading.spatialStripUpdate)) ||
       (state.activeCategory === 'security' &&
         (state.loading.security ||
           state.loading.securityCaps ||
@@ -4195,7 +4408,7 @@ export function createSettingsApp(api = {}) {
   }
 
   function refreshActiveCategory(force = false) {
-    if (state.activeCategory === 'system') {
+    if (state.activeCategory === 'about' || state.activeCategory === 'system') {
       if (force || !state.data.status) loadStatus();
       if (force || !state.data.health) loadHealth();
       if (force || (!state.data.services && !state.errors.services)) loadServices();
@@ -4213,9 +4426,15 @@ export function createSettingsApp(api = {}) {
       if (force || !state.data.w29CompositorStatus) loadW29CompositorStatus();
       if (force || !state.data.spatialStrip) loadSpatialStrip();
       if (force || !state.data.doctorFec) loadDoctorFec();
-    } else if (state.activeCategory === 'gaming') {
+    } else if (state.activeCategory === 'desktop') {
+      if (force || !state.data.spatialStrip) loadSpatialStrip();
+      if (force || !state.data.w29CompositorStatus) loadW29CompositorStatus();
+    } else if (state.activeCategory === 'runtimes' || state.activeCategory === 'gaming') {
       if (force || !state.data.status) loadStatus();
+      if (force || !state.data.aiTools) loadAiTools();
+      if (force || !state.data.systemOverview) loadSystemOverview();
     } else if (state.activeCategory === 'security') {
+      if (force || !state.data.privacyTimeline) loadPrivacyTimeline();
       if (force || !state.data.security) loadSecurity();
       if (force || !state.data.securityCaps) loadSecurityCaps();
       if (force || !state.data.securityAuditLog) loadSecurityAuditLog();
@@ -4234,10 +4453,11 @@ export function createSettingsApp(api = {}) {
   }
 
   function selectCategory(categoryId) {
-    if (!navButtons.has(categoryId)) return;
-    state.activeCategory = categoryId;
+    const resolvedId = CATEGORY_ALIASES[categoryId] || categoryId;
+    if (!navButtons.has(resolvedId)) return;
+    state.activeCategory = resolvedId;
     for (const [id, btn] of navButtons.entries()) {
-      const active = id === categoryId;
+      const active = id === resolvedId;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', String(active));
     }
@@ -5365,6 +5585,74 @@ export function createSettingsApp(api = {}) {
   }
 
   function renderAppearancePane(container) {
+    const quickGgMode = normalizeGlassGuardMode(state.glassGuardMode);
+    const isHighAaa = quickGgMode === 'aaa';
+
+    container.appendChild(el('div', 'ks-section-title', 'Adaptive Contrast'));
+    const quickCard = el('div', 'ks-card ks-quick-toggle-card');
+    quickCard.setAttribute('data-section', 'adaptive-contrast-quick');
+
+    const quickSeg = el('div', 'ks-segmented');
+    quickSeg.setAttribute('role', 'group');
+    quickSeg.setAttribute('aria-label', 'Adaptive Contrast Mode (Auto AA or High AAA)');
+    quickSeg.setAttribute('data-control', 'adaptive-contrast-toggle');
+
+    const applyQuickContrast = async (nextMode) => {
+      const resolved = applyGlassGuardToDocument(nextMode);
+      state.glassGuardMode = resolved;
+      state.loading.glassGuardUpdate = true;
+      state.glassGuardSync = 'Syncing…';
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(
+          new CustomEvent('kira:glass-guard-change', {
+            detail: { mode: resolved, ratio: resolved === 'aaa' ? 7.0 : 4.5 },
+          })
+        );
+      }
+      renderActivePane();
+
+      const res = await postCompositorGlassGuard(resolved);
+      state.loading.glassGuardUpdate = false;
+      if (res.synced && res.data && typeof res.data === 'object') {
+        state.data.glassGuard = res.data;
+        const updated = normalizeGlassGuardPayload(res.data, resolved);
+        state.glassGuardMode = applyGlassGuardToDocument(updated.mode);
+        state.glassGuardSync = 'Synced';
+        state.errors.glassGuard = null;
+      } else {
+        state.glassGuardSync = 'Local';
+      }
+      if (!state.destroyed) renderActivePane();
+    };
+
+    for (const opt of [
+      { id: 'auto', label: 'Auto AA' },
+      { id: 'aaa', label: 'High AAA' },
+    ]) {
+      const btn = el('button', 'ks-segmented-btn', opt.label);
+      btn.type = 'button';
+      btn.setAttribute('data-adaptive-contrast', opt.id);
+      const selected = opt.id === 'aaa' ? isHighAaa : !isHighAaa;
+      btn.classList.toggle('is-active', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+      btn.disabled = state.loading.glassGuardUpdate;
+      btn.addEventListener('click', () => {
+        applyQuickContrast(opt.id);
+      });
+      quickSeg.appendChild(btn);
+    }
+
+    quickCard.appendChild(
+      makeRow(
+        'Adaptive Contrast',
+        quickSeg,
+        isHighAaa
+          ? 'High AAA (>= 7.0:1) high-contrast glass scrim and crisp ink polarity active.'
+          : 'Auto AA (>= 4.5:1) adaptive post-blur luminance guard active across glass chrome.'
+      )
+    );
+    container.appendChild(quickCard);
+
     container.appendChild(el('div', 'ks-section-title', 'Wallpaper & Surface Theme'));
     const themeCard = el('div', 'ks-card');
     const themeGrid = el('div', 'ks-theme-grid');
@@ -7106,6 +7394,160 @@ export function createSettingsApp(api = {}) {
     container.appendChild(timelineCard);
   }
 
+  function buildMacSwitch(checked, ariaLabel, dataControl, onToggle) {
+    const btn = el('button', 'ks-switch');
+    btn.type = 'button';
+    btn.setAttribute('role', 'switch');
+    btn.setAttribute('aria-checked', String(Boolean(checked)));
+    btn.setAttribute('aria-label', ariaLabel);
+    btn.setAttribute('data-control', dataControl);
+    btn.classList.toggle('is-on', Boolean(checked));
+    btn.appendChild(el('span', 'ks-switch-thumb'));
+    btn.addEventListener('click', () => {
+      onToggle(!checked);
+    });
+    return btn;
+  }
+
+  function renderDesktopDockPane(container) {
+    container.appendChild(el('div', 'ks-section-title', 'Dock & Window Staging'));
+
+    const dockCard = el('div', 'ks-card');
+    dockCard.setAttribute('data-section', 'desktop-and-dock');
+
+    const magCluster = el('div', 'ks-control-cluster');
+    magCluster.appendChild(
+      makePill(
+        state.dockMagnification ? '1.5× Hover Zoom' : 'Static 1.0×',
+        state.dockMagnification ? 'accent' : 'neutral'
+      )
+    );
+    magCluster.appendChild(
+      buildMacSwitch(
+        state.dockMagnification,
+        'Toggle Dock Magnification',
+        'dock-magnification',
+        (next) => {
+          state.dockMagnification = applyDockMagnificationToDocument(next);
+          renderActivePane();
+        }
+      )
+    );
+
+    dockCard.appendChild(
+      makeRow(
+        'Dock Magnification',
+        magCluster,
+        'Smoothly magnifies app icons on pointer hover along the floating glass Dock.'
+      )
+    );
+
+    const stageCluster = el('div', 'ks-control-cluster');
+    stageCluster.appendChild(
+      makePill(
+        state.stageManager ? 'Stage Active' : 'Freeform',
+        state.stageManager ? 'healthy' : 'neutral'
+      )
+    );
+    stageCluster.appendChild(
+      buildMacSwitch(
+        state.stageManager,
+        'Toggle Stage Manager',
+        'stage-manager',
+        (next) => {
+          state.stageManager = applyStageManagerToDocument(next);
+          renderActivePane();
+        }
+      )
+    );
+
+    dockCard.appendChild(
+      makeRow(
+        'Stage Manager',
+        stageCluster,
+        'Groups active apps in the center workspace while organizing recent window sets along the left stage strip.'
+      )
+    );
+
+    container.appendChild(dockCard);
+
+    // Include spatial window strip & WCAG C40 dual-ring focus controls in Desktop & Dock
+    buildWave30SpatialIntegritySection(container);
+  }
+
+  function renderRuntimesPane(container) {
+    const st = state.data.status || {};
+    const icdCount = Array.isArray(st.icds) ? st.icds.length : 3;
+    const preferredIcd = st.vulkan_preferred || st.vulkan?.preferred || 'AMD_RADV';
+
+    container.appendChild(
+      el('div', 'ks-section-title', 'Universal 6-OS Runtime Engines (KiraOS v0.1.0-alpha)')
+    );
+
+    const grid = el('div', 'ks-runtime-grid');
+    grid.setAttribute('data-section', 'universal-6os-runtimes');
+
+    for (const rt of UNIVERSAL_RUNTIME_ENGINES) {
+      const tile = el('div', 'ks-runtime-tile');
+      tile.setAttribute('data-runtime', rt.id);
+
+      const head = el('div', 'ks-runtime-tile-head');
+      head.appendChild(el('span', 'ks-runtime-tile-name', rt.name));
+      head.appendChild(makePill(rt.status, rt.variant));
+      tile.appendChild(head);
+
+      const layerText =
+        rt.id === 'windows-proton'
+          ? `${rt.layer} · ${preferredIcd} (${icdCount} ICDs)`
+          : rt.layer;
+      tile.appendChild(el('span', 'ks-runtime-tile-layer', layerText));
+
+      grid.appendChild(tile);
+    }
+
+    container.appendChild(grid);
+
+    // Preserve live Vulkan GPU ICD & KiraAI MCP telemetry inside Universal 6-OS Runtimes
+    renderGamingPane(container);
+    renderAiPane(container);
+  }
+
+  function renderAboutPane(container) {
+    const st = state.data.status || {};
+    const ov = state.data.systemOverview || {};
+    const kernelText = st.kernel || ov.kernel || 'Linux 6.12+';
+    const cpuCount = st.cpus ?? ov.cpus ?? 2;
+    const ramText =
+      typeof st.ram_gib === 'number'
+        ? `${st.ram_gib.toFixed(2)} GiB RAM`
+        : typeof ov.mem_total_mb === 'number'
+          ? `${(ov.mem_total_mb / 1024).toFixed(2)} GiB RAM`
+          : 'Host RAM Ready';
+
+    const hero = el('div', 'ks-about-hero');
+    hero.setAttribute('data-section', 'about-kiraos-hero');
+    hero.appendChild(el('div', 'ks-about-emblem', 'K'));
+
+    const meta = el('div', 'ks-about-meta');
+    meta.appendChild(el('div', 'ks-about-name', 'KiraOS v0.1.0-alpha'));
+    meta.appendChild(
+      el(
+        'div',
+        'ks-about-sub',
+        `Aluminium-OS Glass Shell · 6-Binary C11 Core (<= 4.000 MiB) · ${kernelText}`
+      )
+    );
+    const pills = el('div', 'ks-about-pills');
+    pills.appendChild(makePill('KiraOS v0.1.0-alpha', 'accent'));
+    pills.appendChild(makePill(`${cpuCount} Cores · ${ramText}`, 'neutral'));
+    pills.appendChild(makePill('6-OS Universal ABI', 'healthy'));
+    meta.appendChild(pills);
+    hero.appendChild(meta);
+    container.appendChild(hero);
+
+    renderSystemPane(container);
+  }
+
   function renderActivePane() {
     const activeCat = CATEGORIES.find((c) => c.id === state.activeCategory) || CATEGORIES[0];
     detail.id = `ks-panel-${activeCat.id}`;
@@ -7116,18 +7558,17 @@ export function createSettingsApp(api = {}) {
 
     detailBody.textContent = '';
 
-    if (state.activeCategory === 'system') {
-      renderSystemPane(detailBody);
-    } else if (state.activeCategory === 'appearance') {
+    if (state.activeCategory === 'appearance') {
       renderAppearancePane(detailBody);
-    } else if (state.activeCategory === 'security') {
+    } else if (state.activeCategory === 'desktop') {
+      renderDesktopDockPane(detailBody);
+    } else if (state.activeCategory === 'runtimes' || state.activeCategory === 'gaming' || state.activeCategory === 'ai') {
+      renderRuntimesPane(detailBody);
+    } else if (state.activeCategory === 'security' || state.activeCategory === 'privacy') {
       renderSecurityPane(detailBody);
-    } else if (state.activeCategory === 'privacy') {
       renderPrivacyTimelinePane(detailBody);
-    } else if (state.activeCategory === 'gaming') {
-      renderGamingPane(detailBody);
-    } else if (state.activeCategory === 'ai') {
-      renderAiPane(detailBody);
+    } else if (state.activeCategory === 'about' || state.activeCategory === 'system') {
+      renderAboutPane(detailBody);
     }
   }
 

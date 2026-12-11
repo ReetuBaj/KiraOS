@@ -5,18 +5,85 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark" />
   <title>KiraOS v0.1.0-alpha — kira-shell</title>
+  <style>
+    /* Offline-safe local/system Inter fallback (never blocks headless rendering) */
+    @font-face {
+      font-family: 'Inter';
+      src: local('Inter Regular'), local('Inter');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Inter';
+      src: local('Inter Medium'), local('Inter');
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Inter';
+      src: local('Inter SemiBold'), local('Inter');
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Inter';
+      src: local('Inter Bold'), local('Inter');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    :root {
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+    }
+  </style>
   <link rel="stylesheet" href="css/tokens.css" />
   <link rel="stylesheet" href="css/desktop.css" />
 </head>
 <body>
   <main id="desktop" class="kira-desktop" role="application" aria-label="KiraOS v0.1.0-alpha Desktop">
-    <header id="topbar" class="kira-topbar" role="banner" aria-label="System Top Bar"></header>
+    <header id="topbar" class="kira-topbar" role="banner" aria-label="System Top Bar">
+      <div id="topbar-left" class="topbar-left kira-topbar-left" role="menubar" aria-label="Application Menu">
+        <span class="kira-active-app" data-active-app role="menuitem" aria-current="page">KiraOS</span>
+        <button type="button" class="kira-menu-slot" data-menu-slot="file" role="menuitem">File</button>
+        <button type="button" class="kira-menu-slot" data-menu-slot="edit" role="menuitem">Edit</button>
+        <button type="button" class="kira-menu-slot" data-menu-slot="view" role="menuitem">View</button>
+        <button type="button" class="kira-menu-slot" data-menu-slot="window" role="menuitem">Window</button>
+      </div>
+
+      <div id="topbar-center" class="topbar-center kira-topbar-center">
+        <div
+          id="dynamic-island"
+          class="kira-dynamic-island"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          aria-label="KiraOS Live Telemetry"
+        >
+          <span id="island-dot" class="kira-island-dot" aria-hidden="true"></span>
+          <span id="island-label" class="kira-island-label">KiraOS · Ready</span>
+          <span id="island-sub" class="kira-island-sub"></span>
+        </div>
+      </div>
+
+      <div id="topbar-right" class="topbar-right kira-topbar-right" role="group" aria-label="System Status and Controls"></div>
+    </header>
 
     <section id="spotlight-bar" class="kira-spotlight-bar" role="search" aria-label="Kira AI Spotlight"></section>
 
-    <section id="window-layer" class="kira-window-layer" aria-label="Application Windows"></section>
+    <aside
+      id="stage-rail"
+      class="kira-stage-rail"
+      role="complementary"
+      aria-label="Stage Manager"
+      data-edge="left"
+    ></aside>
 
-    <aside id="control-center" class="kira-control-center" aria-label="Control Center"></aside>
+    <section id="window-layer" class="kira-window-layer" role="region" aria-label="Application Windows"></section>
+
+    <aside id="control-center" class="kira-control-center" role="complementary" aria-label="Control Center"></aside>
 
     <nav id="dock-wrap" class="kira-dock-wrap" aria-label="Application Dock"></nav>
   </main>

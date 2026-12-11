@@ -8,7 +8,7 @@ const MAX_HISTORY = 200;
 const MAX_SCROLLBACK_LINES = 500;
 const DEFAULT_INSPECT_TARGET = 'build/kira-ai';
 
-const BUILTIN_COMMANDS = ['help', 'clear', 'status', 'sched-status', 'doctor', 'manifest', 'audit', 'audit-store', 'pkg-audit', 'audit-log', 'ai:health', 'ai-health', 'sandbox', 'sandbox-check', 'check-sandbox', 'security-caps', 'supervisor-uptime', 'supervisor-metrics', 'boot-plan', 'crashes', 'term-posture', 'gaming-env', 'boot-status', 'sys-overview', 'shader', 'mem', 'load', 'net', 'procs', 'env', 'mounts', 'fd', 'limits', 'cgroup', 'sched', 'caps', 'services', 'inspect', 'kira-ctl status', 'privacy', 'watchdog', 'glass-policy', 'ai stream demo', 'ai-stream', '/a2ui'];
+const BUILTIN_COMMANDS = ['help', 'clear', 'status', 'sched-status', 'doctor', 'manifest', 'audit', 'audit-store', 'pkg-audit', 'audit-log', 'ai:health', 'ai-health', 'sandbox', 'sandbox-check', 'check-sandbox', 'security-caps', 'supervisor-uptime', 'supervisor-metrics', 'boot-plan', 'crashes', 'term-posture', 'gaming-env', 'boot-status', 'sys-overview', 'shader', 'mem', 'load', 'net', 'procs', 'env', 'mounts', 'fd', 'limits', 'cgroup', 'sched', 'caps', 'services', 'inspect', 'kira-ctl status', 'kira-run --inspect', 'kira-pkg status', 'uname -a', 'privacy', 'watchdog', 'glass-policy', 'ai stream demo', 'ai-stream', '/a2ui'];
 
 const LIVE_COMMAND_PILLS = [
   { cmd: 'status', label: 'status', tone: 'sky', title: 'Live OS kernel, uptime & security status via /api/status + /api/exec' },
@@ -16,6 +16,37 @@ const LIVE_COMMAND_PILLS = [
   { cmd: 'doctor', label: 'doctor', tone: 'emerald', title: 'Live system doctor diagnostics via api.doctor() / /api/doctor' },
   { cmd: 'pkg-audit', label: 'pkg-audit', tone: 'amber', title: 'Live package store integrity audit via api.pkgAudit() / /api/pkg-audit' },
   { cmd: 'ai:health', label: 'ai:health', tone: 'violet', title: 'Live KiraAI daemon health & tools via api.aiHealth() / /api/ai/health' },
+];
+
+const CORE_QUICK_CHIPS = [
+  {
+    cmd: 'kira-ctl status',
+    label: 'kira-ctl status',
+    meta: 'CTRL',
+    tone: 'sky',
+    title: 'Inspect live KiraOS control plane and daemon status via kira-ctl status',
+  },
+  {
+    cmd: 'kira-run --inspect build/kira-ai',
+    label: 'kira-run --inspect',
+    meta: 'Mach-O/ELF/PE/IPA',
+    tone: 'violet',
+    title: 'Inspect Mach-O, ELF, PE, and IPA binary headers via kira-run --inspect',
+  },
+  {
+    cmd: 'kira-pkg status',
+    label: 'kira-pkg status',
+    meta: 'STORE',
+    tone: 'emerald',
+    title: 'Inspect immutable package store and manifest health via kira-pkg status',
+  },
+  {
+    cmd: 'uname -a',
+    label: 'uname -a',
+    meta: 'KERNEL',
+    tone: 'amber',
+    title: 'Display kernel release, architecture, and host ABI via uname -a',
+  },
 ];
 
 const ALUMINIUM_QUICK_ACTIONS = [
@@ -53,8 +84,8 @@ function injectStyles() {
   style.id = STYLE_ID;
   style.textContent = `
     .kira-term {
-      --kt-font-ui: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif);
-      --kt-font-mono: var(--font-mono, 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+      --kt-font-ui: var(--font-sans, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', 'Segoe UI', sans-serif);
+      --kt-font-mono: var(--font-mono, 'SF Mono', 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
       display: flex;
       flex-direction: column;
       width: 100%;
@@ -62,12 +93,12 @@ function injectStyles() {
       height: 100%;
       min-width: 0;
       min-height: 0;
-      background: linear-gradient(180deg, rgba(10, 15, 26, 0.90) 0%, rgba(6, 10, 19, 0.95) 100%);
-      backdrop-filter: blur(22px) saturate(145%);
-      -webkit-backdrop-filter: blur(22px) saturate(145%);
-      border: 1px solid rgba(148, 163, 184, 0.16);
-      border-radius: 12px;
-      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      background: linear-gradient(180deg, rgba(14, 19, 31, 0.84) 0%, rgba(8, 12, 22, 0.93) 100%);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 13px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.11);
       color: #e2e8f0;
       font-family: var(--kt-font-ui);
       font-size: 12.5px;
@@ -159,6 +190,88 @@ function injectStyles() {
       letter-spacing: 0.02em;
       text-transform: uppercase;
       white-space: nowrap;
+    }
+
+    .kira-term-quick-strip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      background: linear-gradient(180deg, rgba(24, 34, 54, 0.66) 0%, rgba(14, 21, 36, 0.72) 100%);
+      backdrop-filter: blur(20px) saturate(175%);
+      -webkit-backdrop-filter: blur(20px) saturate(175%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: var(--kt-font-ui);
+      user-select: none;
+      flex-shrink: 0;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .kira-term-quick-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .kira-term-quick-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: rgba(148, 163, 184, 0.72);
+      white-space: nowrap;
+      flex-shrink: 0;
+      margin-right: 2px;
+    }
+
+    .kira-term-vchip {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 25px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.035) 100%);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      font-family: var(--kt-font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+    }
+
+    .kira-term-vchip:hover:not(:disabled) {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.24) 0%, rgba(56, 189, 248, 0.10) 100%);
+      border-color: rgba(125, 211, 252, 0.50);
+      box-shadow: 0 2px 10px rgba(14, 165, 233, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
+    .kira-term-vchip:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .kira-term-vchip:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+
+    .kira-term-vchip-meta {
+      font-family: var(--kt-font-ui);
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.52);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      color: rgba(203, 213, 225, 0.88);
     }
 
     .kira-term-toolbar {
@@ -361,10 +474,13 @@ function injectStyles() {
       gap: 2px;
       font-family: var(--kt-font-mono);
       font-size: 12px;
-      line-height: 1.52;
+      line-height: 1.56;
+      letter-spacing: -0.005em;
       tab-size: 4;
       font-variant-ligatures: none;
+      font-variant-numeric: tabular-nums;
       text-rendering: optimizeLegibility;
+      background: linear-gradient(180deg, rgba(6, 10, 18, 0.42) 0%, rgba(4, 7, 14, 0.62) 100%);
       scrollbar-width: thin;
       scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
     }
@@ -1168,6 +1284,18 @@ export function createTerminalApp(api) {
   telemetry.append(telemetryLabel, headerExitBadge, headerLatencyPill);
   bar.append(brand, telemetry);
 
+  // macOS/iOS Vibrancy Quick-Action Command Chip Strip
+  const quickStrip = document.createElement('div');
+  quickStrip.className = 'kira-term-quick-strip';
+  quickStrip.setAttribute('role', 'toolbar');
+  quickStrip.setAttribute('aria-label', 'Core Quick-Action Commands');
+  quickStrip.setAttribute('data-quick-strip', 'true');
+
+  const quickLabel = document.createElement('span');
+  quickLabel.className = 'kira-term-quick-label';
+  quickLabel.textContent = 'Quick Actions';
+  quickStrip.appendChild(quickLabel);
+
   // Compact One-Click Live Command Pill Strip + Scrollable Secondary Actions (zero overflow at 1040x394)
   const toolbar = document.createElement('div');
   toolbar.className = 'kira-term-toolbar';
@@ -1181,6 +1309,38 @@ export function createTerminalApp(api) {
   livePills.setAttribute('data-live-pill-strip', 'true');
 
   const actionButtons = [];
+  for (const chip of CORE_QUICK_CHIPS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'kira-term-vchip';
+    btn.title = chip.title;
+    btn.setAttribute('data-cmd', chip.cmd);
+    btn.setAttribute('data-quick-chip', chip.label);
+
+    const dot = document.createElement('span');
+    dot.className = `kira-term-qa-dot tone-${chip.tone}`;
+    dot.setAttribute('aria-hidden', 'true');
+
+    const label = document.createElement('span');
+    label.textContent = chip.label;
+
+    btn.append(dot, label);
+    if (chip.meta) {
+      const meta = document.createElement('span');
+      meta.className = 'kira-term-vchip-meta';
+      meta.textContent = chip.meta;
+      btn.appendChild(meta);
+    }
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      runUserInput(chip.cmd);
+      input.focus();
+    });
+    quickStrip.appendChild(btn);
+    actionButtons.push(btn);
+  }
+
   for (const pill of LIVE_COMMAND_PILLS) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1279,7 +1439,7 @@ export function createTerminalApp(api) {
   input.setAttribute('aria-label', 'KiraTerminal command input');
 
   inputRow.append(promptSpan, input);
-  root.append(bar, toolbar, output, inputRow);
+  root.append(bar, quickStrip, toolbar, output, inputRow);
 
   // Command history state (ArrowUp / ArrowDown navigation)
   const history = [];
@@ -1510,6 +1670,9 @@ export function createTerminalApp(api) {
     appendKeyValue('services', 'List supervised daemons via api.services()', 'kira-term-meta');
     appendKeyValue('inspect [path]', `Inspect binary headers via api.inspect() (default: ${DEFAULT_INSPECT_TARGET})`, 'kira-term-meta');
     appendKeyValue('kira-ctl status', 'Run native kira-ctl status binary via live /api/exec backend', 'kira-term-meta');
+    appendKeyValue('kira-run --inspect [path]', 'Inspect Mach-O / ELF / PE / IPA binary headers via kira-run', 'kira-term-meta');
+    appendKeyValue('kira-pkg status', 'Inspect immutable package store & manifest status via kira-pkg', 'kira-term-meta');
+    appendKeyValue('uname -a', 'Display kernel release, architecture, and host ABI via /api/exec', 'kira-term-meta');
     appendKeyValue('privacy', 'Inspect live Y2 privacy timeline & sensor gate via /api/privacy-timeline', 'kira-term-meta');
     appendKeyValue('watchdog', 'Inspect live supervisor watchdog metrics, crash ring & Z3 hang-guard policy', 'kira-term-meta');
     appendKeyValue('glass-policy', 'Inspect Aluminium-OS spatial glass, WCAG contrast & HiDPI scaling policy', 'kira-term-meta');
@@ -4240,7 +4403,17 @@ export function createTerminalApp(api) {
           'kira-term-meta'
         );
       }
+      if (data.cputype !== undefined || data.cpu_type !== undefined) {
+        appendKeyValue('Mach-O CPU', String(data.cputype ?? data.cpu_type), 'kira-term-text');
+      }
+      if (data.bundle_id || data.bundleId) {
+        appendKeyValue('Bundle ID', String(data.bundle_id || data.bundleId), 'kira-term-text');
+      }
+      if (data.abi || data.platform) {
+        appendKeyValue('Target ABI', String(data.abi || data.platform), 'kira-term-text');
+      }
       if (data.subsystem) appendKeyValue('Subsystem', data.subsystem, 'kira-term-text');
+      appendKeyValue('Supported ABIs', 'Mach-O / Fat Mach-O / IPA / ELF / PE / APK', 'kira-term-meta');
       if (typeof data.durationMs === 'number') {
         appendKeyValue('Duration', `${data.durationMs} ms`, 'kira-term-meta');
       }
@@ -4684,6 +4857,26 @@ export function createTerminalApp(api) {
       } else if (cmd === 'inspect' || cmd.startsWith('inspect ')) {
         const target = cmd.slice('inspect'.length).trim() || DEFAULT_INSPECT_TARGET;
         await runInspect(target);
+      } else if (cmd === 'kira-run --inspect' || cmd.startsWith('kira-run --inspect ')) {
+        const target = cmd.slice('kira-run --inspect'.length).trim() || DEFAULT_INSPECT_TARGET;
+        await runInspect(target);
+      } else if (cmd === 'kira-pkg status') {
+        const pkgRes = await executeLiveCommand(api, cmd);
+        if (!destroyed && pkgRes.ok && pkgRes.stdout.trim()) {
+          appendBlock(pkgRes.stdout, 'kira-term-text');
+          outcome = { ok: true, exitCode: pkgRes.exitCode, durationMs: pkgRes.durationMs };
+        } else if (!destroyed) {
+          await runManifest();
+          await runAuditStore();
+        }
+      } else if (cmd === 'kira-ctl status') {
+        const ctlRes = await executeLiveCommand(api, cmd);
+        if (!destroyed && ctlRes.ok && ctlRes.stdout.trim()) {
+          appendBlock(ctlRes.stdout, 'kira-term-text');
+          outcome = { ok: true, exitCode: ctlRes.exitCode, durationMs: ctlRes.durationMs };
+        } else if (!destroyed) {
+          await runStatus();
+        }
       } else {
         outcome = await runLiveExec(cmd);
       }

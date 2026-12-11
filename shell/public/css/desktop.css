@@ -19,7 +19,9 @@ body {
   overflow: hidden;
   background: var(--bg-obsidian, #070a11);
   color: var(--text-primary, #f1f5f9);
-  font-family: var(--font-sans, "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif);
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif);
+  font-feature-settings: var(--kira-font-features, 'cv02', 'cv03', 'cv04', 'cv11');
+  text-rendering: optimizeLegibility;
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -8115,4 +8117,813 @@ body,
 :root[data-theme="daylight"][data-glass-guard="aaa"] #desktop .kira-control-center .kira-cc-tile-sub {
   color: var(--text-secondary, #1e293b);
   border-color: var(--kira-gg-border, rgba(15, 23, 42, 0.30));
+}
+
+/* ============================================================================
+ * 33. 1920x1080 HiDPI macOS + iOS + Aluminium-OS Shell Polish
+ *     - Global Menu Bar (blur 28px saturate 180%) & Centered iOS Dynamic Island
+ *     - Parabolic macOS Dock Magnification (--dock-scale) & Reduced-Motion Clamp
+ *     - macOS Stage Manager Left Thumbnail Rail & Mission Control Spaces Bar
+ *     - iOS Control Center Modular Bento Cards, Pill Sliders & Contrast Tile
+ *     - iOS SpringBoard 6-Ecosystem Squircle App Grid & Ecosystem Color Badges
+ * ========================================================================== */
+
+/* ── 33.1 Global macOS Menu Bar HiDPI Frosted Glass ── */
+#desktop #topbar,
+#desktop #topbar.kira-topbar,
+#desktop .kira-topbar,
+.kira-desktop .kira-topbar {
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  backdrop-filter: var(--menubar-blur, blur(28px) saturate(180%));
+  -webkit-backdrop-filter: var(--menubar-blur, blur(28px) saturate(180%));
+}
+
+/* ── 33.2 Centered iOS Dynamic Island Pill (#dynamic-island) ── */
+#dynamic-island,
+.dynamic-island {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 148px;
+  max-width: 420px;
+  height: 26px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--di-bg, rgba(8, 10, 16, 0.90));
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--di-border, rgba(255, 255, 255, 0.16));
+  box-shadow:
+    var(--di-rim-highlight, inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.06)),
+    var(--di-shadow, 0 10px 28px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.36));
+  color: var(--di-fg, #f8fafc);
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  z-index: calc(var(--z-menubar, 500) + 12);
+  transform: translateZ(0) scale(1);
+  transition:
+    min-width 320ms var(--di-spring, cubic-bezier(0.22, 1.24, 0.36, 1)),
+    max-width 320ms var(--di-spring, cubic-bezier(0.22, 1.24, 0.36, 1)),
+    height 300ms var(--di-spring, cubic-bezier(0.22, 1.24, 0.36, 1)),
+    padding 280ms var(--di-spring, cubic-bezier(0.22, 1.24, 0.36, 1)),
+    border-radius 280ms var(--di-spring, cubic-bezier(0.22, 1.24, 0.36, 1)),
+    transform 260ms var(--di-spring, cubic-bezier(0.22, 1.24, 0.36, 1)),
+    border-color 220ms ease,
+    box-shadow 260ms ease,
+    background 220ms ease;
+}
+
+#dynamic-island:hover,
+.dynamic-island:hover {
+  border-color: rgba(255, 255, 255, 0.26);
+  transform: translateZ(0) scale(1.025);
+}
+
+#dynamic-island:focus-visible,
+.dynamic-island:focus-visible {
+  outline: 2px solid var(--accent-ring, rgba(124, 140, 255, 0.65));
+  outline-offset: 2px;
+}
+
+#dynamic-island.expanded,
+#dynamic-island.is-expanded,
+.dynamic-island.expanded {
+  position: fixed;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%) scale(1);
+  min-width: 340px;
+  max-width: min(460px, calc(100vw - 40px));
+  height: auto;
+  min-height: 58px;
+  padding: 12px 18px;
+  border-radius: 26px;
+  background: var(--di-bg-expanded, rgba(10, 13, 22, 0.94));
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    var(--di-shadow-expanded, 0 22px 54px rgba(0, 0, 0, 0.68), 0 6px 18px rgba(0, 0, 0, 0.42));
+  white-space: normal;
+  z-index: calc(var(--z-popover, 700) + 120);
+}
+
+#dynamic-island.mic-live,
+#dynamic-island.is-mic-live,
+.dynamic-island.mic-live {
+  border-color: rgba(251, 113, 133, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 0 0 2px var(--di-mic-glow, rgba(251, 113, 133, 0.34)),
+    0 12px 30px rgba(0, 0, 0, 0.56);
+}
+
+#dynamic-island .di-dot,
+#dynamic-island .di-mic-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--status-healthy, #34d399);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.82);
+}
+
+#dynamic-island.mic-live .di-dot,
+#dynamic-island.mic-live .di-mic-dot,
+.dynamic-island.mic-live .di-mic-dot {
+  background: var(--di-mic-live, #fb7185);
+  box-shadow: 0 0 10px rgba(251, 113, 133, 0.92);
+  animation: di-mic-pulse 1.35s ease-in-out infinite;
+}
+
+#dynamic-island .di-label,
+#dynamic-island .di-title {
+  color: var(--di-fg, #f8fafc);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#dynamic-island .di-sub,
+#dynamic-island .di-meta {
+  color: var(--di-fg-muted, #cbd5e1);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+@keyframes di-mic-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.28);
+  }
+}
+
+/* ── 33.3 macOS Dock Parabolic Hover Magnification (--dock-scale) ── */
+.dock-item,
+.kira-dock-item {
+  --dock-scale: 1;
+  transform: translateY(calc((var(--dock-scale, 1) - 1) * -18px)) scale(var(--dock-scale, 1));
+  transform-origin: bottom center;
+  will-change: transform;
+  transition:
+    transform 170ms cubic-bezier(0.22, 1.35, 0.36, 1),
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.dock-item:hover,
+.kira-dock-item:hover {
+  --dock-scale: 1.22;
+  transform: translateY(calc((var(--dock-scale, 1) - 1) * -18px)) scale(var(--dock-scale, 1));
+}
+
+.dock-item:active,
+.kira-dock-item:active {
+  --dock-scale: 1.08;
+  transform: translateY(calc((var(--dock-scale, 1) - 1) * -12px)) scale(var(--dock-scale, 1));
+}
+
+/* Crisp Active / Running Indicator Dots */
+.dock-item.active::after,
+.dock-item.running::after,
+.dock-dot,
+.kira-dock-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dock-dot-color, #93c5fd);
+  box-shadow: var(--dock-dot-glow, 0 0 8px rgba(147, 197, 253, 0.88));
+}
+
+/* Specular Glass Divider */
+.dock-sep,
+.dock-divider {
+  width: 1px;
+  height: 34px;
+  margin: 0 4px;
+  align-self: center;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0) 0%,
+    var(--dock-sep-color, rgba(255, 255, 255, 0.22)) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.22);
+  flex-shrink: 0;
+}
+
+/* ── 33.4 macOS Stage Manager Left Thumbnail Rail & Mission Control Spaces Bar ── */
+.stage-rail {
+  position: fixed;
+  top: 54px;
+  left: 14px;
+  bottom: 98px;
+  width: 146px;
+  z-index: calc(var(--z-window, 100) + 40);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 6px;
+  perspective: 920px;
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 240ms var(--ease-decel, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.stage-rail.hidden,
+.stage-rail[hidden] {
+  opacity: 0;
+  transform: translateX(-24px);
+  pointer-events: none;
+}
+
+.stage-card {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 14px;
+  background: var(--stage-card-bg, rgba(15, 19, 32, 0.78));
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--stage-card-border, rgba(255, 255, 255, 0.16));
+  box-shadow: var(--stage-card-shadow, 0 14px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.20));
+  color: var(--text-primary, #f8fafc);
+  text-align: left;
+  cursor: pointer;
+  transform-origin: left center;
+  transform: rotateY(10deg) translateZ(0);
+  transition:
+    transform 220ms var(--ease-spring, cubic-bezier(0.22, 1.18, 0.36, 1)),
+    background 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.stage-card:hover,
+.stage-card:focus-visible {
+  background: var(--stage-card-bg-hover, rgba(22, 28, 46, 0.88));
+  border-color: rgba(255, 255, 255, 0.30);
+  transform: rotateY(2deg) translateX(6px) scale(1.03);
+  outline: none;
+}
+
+.stage-card.active,
+.stage-card[aria-current="true"] {
+  border-color: var(--stage-card-border-active, rgba(124, 140, 255, 0.62));
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.54),
+    0 0 0 1px rgba(124, 140, 255, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transform: rotateY(3deg) translateX(4px);
+}
+
+.stage-card-thumb {
+  width: 100%;
+  height: 62px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, rgba(124, 140, 255, 0.16) 0%, rgba(15, 23, 42, 0.72) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 18px;
+}
+
+.stage-card-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary, #f8fafc);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-card-meta,
+.stage-card-app {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-secondary, #cbd5e1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Mission Control Spaces Bar */
+.mc-spaces-bar,
+.mission-control-spaces,
+#mission-control-spaces {
+  position: fixed;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: calc(var(--z-overlay, 800) + 20);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 64px);
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--mc-bar-bg, rgba(12, 16, 28, 0.80));
+  backdrop-filter: blur(32px) saturate(185%);
+  -webkit-backdrop-filter: blur(32px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 20px 52px rgba(0, 0, 0, 0.56);
+}
+
+.mc-space-pill,
+.mc-space-card,
+.mc-space-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 108px;
+  height: 44px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--mc-space-bg, rgba(255, 255, 255, 0.08));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-primary, #f8fafc);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.mc-space-pill:hover,
+.mc-space-card:hover,
+.mc-space-item:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+  transform: translateY(-1px);
+}
+
+.mc-space-pill.active,
+.mc-space-card.active,
+.mc-space-item.active,
+.mc-space-pill[aria-selected="true"] {
+  background: var(--mc-space-bg-active, rgba(124, 140, 255, 0.24));
+  border-color: rgba(124, 140, 255, 0.68);
+  box-shadow: 0 0 0 2px rgba(124, 140, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.mc-space-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px dashed rgba(255, 255, 255, 0.26);
+  color: var(--text-primary, #f8fafc);
+  font-size: 16px;
+  font-weight: 600;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.mc-space-add:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+/* ── 33.5 iOS Control Center Modular Bento Cards, Pill Sliders & Contrast Tile ── */
+.cc-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.cc-bento-grid .cc-bento-span-2,
+.cc-bento-grid > .cc-pill-slider,
+.cc-bento-grid > .cc-contrast-tile.is-wide {
+  grid-column: 1 / -1;
+}
+
+.cc-bento-card,
+.cc-bento-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: var(--cc-card-bg, rgba(16, 20, 34, 0.78));
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--cc-card-border, rgba(255, 255, 255, 0.15));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: var(--text-primary, #f8fafc);
+  text-align: left;
+  transition: background 150ms ease, border-color 150ms ease, transform 140ms ease;
+}
+
+.cc-bento-card:hover,
+.cc-bento-tile:hover {
+  background: var(--cc-card-bg-hover, rgba(24, 30, 48, 0.86));
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+.cc-bento-card.active,
+.cc-bento-tile.active,
+.cc-bento-tile[aria-pressed="true"] {
+  background: rgba(124, 140, 255, 0.24);
+  border-color: rgba(124, 140, 255, 0.56);
+}
+
+/* iOS Pill Slider (.cc-pill-slider) */
+.cc-pill-slider {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 13px 12px;
+  border-radius: 16px;
+  background: var(--cc-card-bg, rgba(16, 20, 34, 0.78));
+  border: 1px solid var(--cc-card-border, rgba(255, 255, 255, 0.15));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: var(--text-primary, #f8fafc);
+}
+
+.cc-pill-slider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary, #f8fafc);
+}
+
+.cc-pill-slider-value {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #cbd5e1);
+}
+
+.cc-pill-slider input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--cc-slider-track, rgba(255, 255, 255, 0.12));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.cc-pill-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    -320px 0 0 310px rgba(124, 140, 255, 0.88),
+    0 2px 6px rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(15, 23, 42, 0.18);
+}
+
+.cc-pill-slider input[type="range"]::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.36);
+}
+
+.cc-pill-slider input[type="range"]::-moz-range-progress {
+  height: 22px;
+  border-radius: 999px 0 0 999px;
+  background: rgba(124, 140, 255, 0.88);
+}
+
+/* iOS Control Center Contrast / GlassGuard Tile (.cc-contrast-tile) */
+.cc-contrast-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: var(--cc-contrast-bg, rgba(16, 24, 38, 0.86));
+  border: 1px solid var(--cc-card-border, rgba(255, 255, 255, 0.18));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: var(--text-primary, #f8fafc);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.cc-contrast-tile:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(24, 34, 54, 0.92);
+}
+
+.cc-contrast-tile.active,
+.cc-contrast-tile[aria-pressed="true"] {
+  background: var(--cc-contrast-active-bg, rgba(16, 185, 129, 0.22));
+  border-color: var(--cc-contrast-active-border, rgba(52, 211, 153, 0.56));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 0 1px rgba(52, 211, 153, 0.22);
+}
+
+.cc-contrast-tile .cc-contrast-sub {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary, #cbd5e1);
+}
+
+/* ── 33.6 iOS SpringBoard 6-Ecosystem Squircle App Grid ── */
+.sb-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 12px;
+}
+
+.sb-filter-pill,
+.sb-filter-pills > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: rgba(18, 23, 38, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-secondary, #e2e8f0);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 140ms ease;
+}
+
+.sb-filter-pill:hover,
+.sb-filter-pills > button:hover {
+  background: rgba(30, 38, 60, 0.88);
+  border-color: rgba(255, 255, 255, 0.30);
+  color: #ffffff;
+}
+
+.sb-filter-pill.active,
+.sb-filter-pill[aria-pressed="true"],
+.sb-filter-pills > button.active,
+.sb-filter-pills > button[aria-pressed="true"] {
+  background: rgba(124, 140, 255, 0.28);
+  border-color: rgba(165, 180, 252, 0.72);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.sb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 18px 14px;
+  padding: 8px 4px;
+  width: 100%;
+}
+
+.sb-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px 10px;
+  border-radius: 18px;
+  background: rgba(16, 20, 34, 0.64);
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: var(--text-primary, #f8fafc);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    transform 190ms var(--ease-spring, cubic-bezier(0.22, 1.18, 0.36, 1)),
+    background 160ms ease,
+    border-color 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.sb-tile:hover,
+.sb-tile:focus-visible {
+  background: rgba(24, 30, 48, 0.84);
+  border-color: rgba(255, 255, 255, 0.28);
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  outline: none;
+}
+
+.sb-icon {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 22%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.06) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 8px 18px rgba(0, 0, 0, 0.36);
+  color: #ffffff;
+  font-size: 24px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sb-icon svg,
+.sb-icon img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.sb-label,
+.sb-name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-primary, #f8fafc);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 6-Ecosystem Color Badges (macOS / iOS / Windows / Android / Linux / PWA) */
+.sb-eco-badge,
+.sb-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+}
+
+.sb-eco-macos,
+.eco-macos,
+[data-ecosystem="macos"] .sb-eco-badge,
+[data-ecosystem="macos"] .sb-badge,
+.sb-eco-badge[data-ecosystem="macos"] {
+  background: var(--eco-macos-bg, rgba(148, 163, 184, 0.22));
+  color: var(--eco-macos-fg, #f1f5f9);
+  border-color: var(--eco-macos-border, rgba(203, 213, 225, 0.42));
+}
+
+.sb-eco-ios,
+.eco-ios,
+[data-ecosystem="ios"] .sb-eco-badge,
+[data-ecosystem="ios"] .sb-badge,
+.sb-eco-badge[data-ecosystem="ios"] {
+  background: var(--eco-ios-bg, rgba(56, 189, 248, 0.22));
+  color: var(--eco-ios-fg, #bae6fd);
+  border-color: var(--eco-ios-border, rgba(56, 189, 248, 0.46));
+}
+
+.sb-eco-windows,
+.eco-windows,
+[data-ecosystem="windows"] .sb-eco-badge,
+[data-ecosystem="windows"] .sb-badge,
+.sb-eco-badge[data-ecosystem="windows"] {
+  background: var(--eco-windows-bg, rgba(59, 130, 246, 0.24));
+  color: var(--eco-windows-fg, #bfdbfe);
+  border-color: var(--eco-windows-border, rgba(96, 165, 250, 0.48));
+}
+
+.sb-eco-android,
+.eco-android,
+[data-ecosystem="android"] .sb-eco-badge,
+[data-ecosystem="android"] .sb-badge,
+.sb-eco-badge[data-ecosystem="android"] {
+  background: var(--eco-android-bg, rgba(34, 197, 94, 0.22));
+  color: var(--eco-android-fg, #bbf7d0);
+  border-color: var(--eco-android-border, rgba(74, 222, 128, 0.46));
+}
+
+.sb-eco-linux,
+.eco-linux,
+[data-ecosystem="linux"] .sb-eco-badge,
+[data-ecosystem="linux"] .sb-badge,
+.sb-eco-badge[data-ecosystem="linux"] {
+  background: var(--eco-linux-bg, rgba(245, 158, 11, 0.22));
+  color: var(--eco-linux-fg, #fde68a);
+  border-color: var(--eco-linux-border, rgba(251, 191, 36, 0.48));
+}
+
+.sb-eco-pwa,
+.eco-pwa,
+[data-ecosystem="pwa"] .sb-eco-badge,
+[data-ecosystem="pwa"] .sb-badge,
+.sb-eco-badge[data-ecosystem="pwa"] {
+  background: var(--eco-pwa-bg, rgba(168, 85, 247, 0.24));
+  color: var(--eco-pwa-fg, #e9d5ff);
+  border-color: var(--eco-pwa-border, rgba(192, 132, 252, 0.48));
+}
+
+/* ── 33.7 Daylight & GlassGuard AAA Adaptations for New Components ── */
+:root[data-theme="daylight"] .sb-tile {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+}
+
+:root[data-theme="daylight"] .sb-tile:hover {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.24);
+}
+
+:root[data-theme="daylight"] .sb-filter-pill,
+:root[data-theme="daylight"] .sb-filter-pills > button {
+  background: rgba(255, 255, 255, 0.80);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #1e293b;
+}
+
+:root[data-theme="daylight"] .sb-filter-pill.active,
+:root[data-theme="daylight"] .sb-filter-pills > button.active {
+  background: rgba(79, 70, 229, 0.16);
+  border-color: rgba(79, 70, 229, 0.54);
+  color: #312e81;
+}
+
+:root[data-glass-guard="aaa"] .stage-card,
+:root[data-glass-guard="aaa"] .mc-spaces-bar,
+:root[data-glass-guard="aaa"] .cc-bento-card,
+:root[data-glass-guard="aaa"] .cc-pill-slider,
+:root[data-glass-guard="aaa"] .cc-contrast-tile,
+:root[data-glass-guard="aaa"] .sb-tile {
+  background: var(--kira-gg-scrim-elevated, rgba(12, 15, 24, 0.93));
+  border-color: var(--kira-gg-border, rgba(255, 255, 255, 0.28));
+  color: var(--text-primary, #ffffff);
+}
+
+/* ── 33.8 Reduced Motion Accessibility Clamp ── */
+@media (prefers-reduced-motion: reduce) {
+  .dock-item,
+  .dock-item:hover,
+  .dock-item:active,
+  .kira-dock-item,
+  .kira-dock-item:hover,
+  .kira-dock-item:active {
+    --dock-scale: 1 !important;
+    transform: translateY(0) scale(1) !important;
+    transition: none !important;
+  }
+
+  #dynamic-island,
+  .dynamic-island,
+  #dynamic-island.expanded,
+  #dynamic-island.mic-live .di-dot,
+  #dynamic-island.mic-live .di-mic-dot,
+  .stage-card,
+  .sb-tile,
+  .mc-space-pill {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+[data-reduced-motion="true"] .dock-item,
+[data-reduced-motion="true"] .dock-item:hover,
+[data-reduced-motion="true"] .kira-dock-item,
+[data-reduced-motion="true"] .kira-dock-item:hover {
+  --dock-scale: 1 !important;
+  transform: translateY(0) scale(1) !important;
 }

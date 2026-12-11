@@ -676,14 +676,9 @@ void ksdf_draw_line_aa(i32 x0, i32 y0, i32 x1, i32 y1, u32 argb) {
  * Smooth proportional anti-aliased typography (8x12 master -> 2x EPX + AA)
  * ========================================================================= */
 
-static const u8 g_ksdf_font_adv[KSDF_FONT_COUNT] = {
-    4, 4, 5, 7, 7, 8, 8, 3, 4, 4, 6, 7, 4, 6, 4, 6,
-    7, 5, 7, 7, 7, 7, 7, 7, 7, 7, 4, 4, 6, 7, 6, 7,
-    8, 7, 7, 7, 7, 7, 6, 8, 7, 4, 6, 7, 6, 9, 8, 8,
-    7, 8, 7, 7, 7, 7, 7, 9, 7, 7, 7, 4, 6, 4, 6, 7,
-    4, 7, 7, 6, 7, 7, 5, 7, 7, 4, 4, 6, 4, 9, 7, 7,
-    7, 7, 5, 6, 5, 7, 7, 9, 7, 7, 6, 5, 4, 5, 7
-};
+static uint8_t g_ksdf_glyph_lsb[KSDF_FONT_COUNT];
+static uint8_t g_ksdf_glyph_adv[KSDF_FONT_COUNT];
+static bool    g_ksdf_metrics_ready = false;
 
 static const u8 g_ksdf_font8x12[KSDF_FONT_COUNT][KSDF_GLYPH_H] = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* ' ' */
@@ -783,6 +778,39 @@ static const u8 g_ksdf_font8x12[KSDF_FONT_COUNT][KSDF_GLYPH_H] = {
     {0x00,0x00,0x00,0x36,0x6C,0x00,0x00,0x00,0x00,0x00,0x00,0x00}  /* '~' */
 };
 
+static void ksdf_init_glyph_metrics(void) {
+    if (g_ksdf_metrics_ready) return;
+    for (u32 gi = 0U; gi < KSDF_FONT_COUNT; gi++) {
+        if (gi == 0U) {
+            g_ksdf_glyph_lsb[gi] = 0U;
+            g_ksdf_glyph_adv[gi] = 4U;
+            continue;
+        }
+        u32 min_col = KSDF_GLYPH_W;
+        u32 max_col = 0U;
+        bool has_ink = false;
+        for (u32 row = 0U; row < KSDF_GLYPH_H; row++) {
+            u8 bits = g_ksdf_font8x12[gi][row];
+            if (bits == 0U) continue;
+            for (u32 col = 0U; col < KSDF_GLYPH_W; col++) {
+                if ((bits >> (7U - col)) & 1U) {
+                    if (col < min_col) min_col = col;
+                    if (col > max_col) max_col = col;
+                    has_ink = true;
+                }
+            }
+        }
+        if (!has_ink) {
+            g_ksdf_glyph_lsb[gi] = 0U;
+            g_ksdf_glyph_adv[gi] = 4U;
+        } else {
+            g_ksdf_glyph_lsb[gi] = (uint8_t)min_col;
+            g_ksdf_glyph_adv[gi] = (uint8_t)((max_col - min_col + 1U) + 1U);
+        }
+    }
+    g_ksdf_metrics_ready = true;
+}
+
 static inline u8 ksdf_glyph_bit(u32 gi, i32 col, i32 row) {
     if (gi >= KSDF_FONT_COUNT || col < 0 || col >= (i32)KSDF_GLYPH_W ||
         row < 0 || row >= (i32)KSDF_GLYPH_H) {
@@ -866,18 +894,20 @@ static u32 ksdf_sample_hi_bilinear(u32 u_fp, u32 v_fp) {
 
 static u32 ksdf_draw_glyph_surf(const ksdf_surface_t *s,
                                 u32 x, u32 y, char c, u32 fg, u32 scale) {
+    if (!g_ksdf_metrics_ready) ksdf_init_glyph_metrics();
     u8 ch = (u8)c;
     u32 gi = (ch >= KSDF_FONT_FIRST && ch <= KSDF_FONT_LAST)
              ? (u32)(ch - KSDF_FONT_FIRST) : (u32)('?' - KSDF_FONT_FIRST);
-    u32 adv = (u32)g_ksdf_font_adv[gi] * scale;
+    u32 adv = (u32)g_ksdf_glyph_adv[gi] * scale;
     if (ch == ' ') return adv;
 
+    i32 ox = (i32)x - (i32)g_ksdf_glyph_lsb[gi] * (i32)scale;
     ksdf_rasterize_glyph_aa(gi);
     if (scale == 1U) {
         for (u32 ay = 0U; ay < KSDF_AA_H; ay++) {
             for (u32 ax = 0U; ax < KSDF_AA_W; ax++) {
                 u32 cov = g_ksdf_glyph_aa[ay][ax];
-                if (cov != 0U) ksdf_put_cov_surf(s, (i32)(x + ax), (i32)(y + ay), fg, cov);
+                if (cov != 0U) ksdf_put_cov_surf(s, ox + (i32)ax, (i32)(y + ay), fg, cov);
             }
         }
     } else {
@@ -887,7 +917,7 @@ static u32 ksdf_draw_glyph_surf(const ksdf_surface_t *s,
             for (u32 px = 0U; px < out_w; px++) {
                 u32 u_fp = ((px * (KSDF_HI_W - 1U)) << KSDF_FP_SHIFT) / (out_w - 1U);
                 u32 cov  = ksdf_sample_hi_bilinear(u_fp, v_fp);
-                if (cov != 0U) ksdf_put_cov_surf(s, (i32)(x + px), (i32)(y + py), fg, cov);
+                if (cov != 0U) ksdf_put_cov_surf(s, ox + (i32)px, (i32)(y + py), fg, cov);
             }
         }
     }
@@ -898,9 +928,10 @@ static void ksdf_draw_text_smooth_surf(const ksdf_surface_t *s,
                                        u32 x, u32 y, const char *str,
                                        u32 fg, u32 scale) {
     if (!s->pixels || !str || ((fg >> 24) & 0xFFU) == 0U) return;
+    if (!g_ksdf_metrics_ready) ksdf_init_glyph_metrics();
     u32 sc = ksdf_clamp_scale(scale);
     u32 cx = x, cy = y, lh = KSDF_LINE_HEIGHT_1X * sc;
-    u32 tabw = (u32)g_ksdf_font_adv[0] * sc * 4U;
+    u32 tabw = (u32)g_ksdf_glyph_adv[0] * sc * 4U;
 
     for (usize i = 0U; str[i] != '\0'; i++) {
         char c = str[i];
@@ -924,8 +955,9 @@ void ksdf_measure_text_bounds(const char *s, u32 scale,
     out_bounds->width = 0U; out_bounds->height = 0U; out_bounds->lines = 0U;
     if (!s || s[0] == '\0') return;
 
+    if (!g_ksdf_metrics_ready) ksdf_init_glyph_metrics();
     u32 sc = ksdf_clamp_scale(scale), cur_w = 0U, max_w = 0U, lines = 1U;
-    u32 tabw = (u32)g_ksdf_font_adv[0] * sc * 4U;
+    u32 tabw = (u32)g_ksdf_glyph_adv[0] * sc * 4U;
 
     for (usize i = 0U; s[i] != '\0'; i++) {
         char c = s[i];
@@ -941,7 +973,7 @@ void ksdf_measure_text_bounds(const char *s, u32 scale,
             u8 ch = (u8)c;
             u32 gi = (ch >= KSDF_FONT_FIRST && ch <= KSDF_FONT_LAST)
                      ? (u32)(ch - KSDF_FONT_FIRST) : (u32)('?' - KSDF_FONT_FIRST);
-            cur_w += (u32)g_ksdf_font_adv[gi] * sc;
+            cur_w += (u32)g_ksdf_glyph_adv[gi] * sc;
         }
     }
     if (cur_w > max_w) max_w = cur_w;
@@ -1033,6 +1065,7 @@ int ksdf_init(void) {
         u32 win = 2U * r + 1U;
         g_ksdf_blur_inv[r] = (u32)(((1ULL << 24) + (u64)win - 1ULL) / (u64)win);
     }
+    ksdf_init_glyph_metrics();
     g_ksdf_stats.init_done       = 1U;
     g_ksdf_stats.selftest_passed = 0U;
     g_ksdf_stats.blur_calls      = 0ULL;

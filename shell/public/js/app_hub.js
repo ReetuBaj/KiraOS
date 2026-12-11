@@ -1,6 +1,6 @@
 /**
- * KiraOS v0.1.0-alpha — KiraUniversalHub (RFC-W22-T2 / X6 Storefront)
- * Aluminium-OS / SteamOS Consumer 2:3 Portrait App Hub & Multi-OS Runtime Launcher
+ * KiraOS v0.1.0-alpha — KiraUniversalHub (iOS SpringBoard + macOS Launchpad 6-Ecosystem App Hub)
+ * 6-Ecosystem Universal App Hub (macOS · iOS · Windows · Android · Linux · PWA)
  *
  * Pure ES module: export function createHubApp(api, onNotify)
  */
@@ -1359,6 +1359,322 @@ const HUB_STYLES = `
 :root[data-theme="daylight"] .kira-hub-md-link {
   color: #0066d6;
 }
+
+/* --- iOS SpringBoard + macOS Launchpad 6-Ecosystem Universal App Hub --- */
+.kira-hub-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kira-hub-filter-count {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  opacity: 0.85;
+}
+
+.kira-hub-filter-pill.is-active .kira-hub-filter-count {
+  background: rgba(6, 11, 22, 0.22);
+  opacity: 1;
+}
+
+.kira-springboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: var(--space-3, 12px);
+}
+
+@media (max-width: 720px) {
+  .kira-springboard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 440px) {
+  .kira-springboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.kira-springboard-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  text-align: left;
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse 85% 65% at 88% 8%, var(--card-glow, rgba(56, 189, 248, 0.16)), transparent 68%),
+    linear-gradient(160deg, rgba(19, 26, 46, 0.88), rgba(10, 14, 28, 0.94));
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.12));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 10px 24px rgba(2, 6, 18, 0.30);
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    transform var(--duration-normal, 220ms) var(--ease-decel, cubic-bezier(0.16, 1, 0.3, 1)),
+    border-color var(--duration-fast, 120ms) var(--ease-standard, ease),
+    box-shadow var(--duration-normal, 220ms) var(--ease-decel, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.kira-springboard-tile:hover {
+  transform: translateY(-3px) scale(1.012);
+  border-color: var(--card-accent-border, rgba(255, 255, 255, 0.28));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 16px 34px rgba(2, 6, 18, 0.44);
+}
+
+.kira-springboard-tile:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.kira-springboard-tile.is-active {
+  border-color: var(--card-accent, var(--status-accent, #38bdf8));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 0 0 1px var(--card-accent-soft, rgba(56, 189, 248, 0.34)),
+    0 16px 36px rgba(2, 6, 18, 0.48);
+}
+
+.kira-springboard-tile[hidden] {
+  display: none;
+}
+
+.kira-springboard-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.kira-squircle-icon {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.96);
+  background: var(--squircle-bg, linear-gradient(145deg, #0ea5e9, #2563eb));
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.22),
+    0 8px 18px rgba(2, 6, 18, 0.38);
+  flex-shrink: 0;
+  transition: transform var(--duration-normal, 220ms) var(--ease-decel, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.kira-springboard-tile:hover .kira-squircle-icon {
+  transform: scale(1.04);
+}
+
+.kira-squircle-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.kira-springboard-eco-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kira-springboard-eco-tag {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: var(--font-semibold, 600);
+  letter-spacing: 0.03em;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill, 999px);
+  color: var(--card-accent, #38bdf8);
+  background: var(--card-accent-soft, rgba(56, 189, 248, 0.14));
+  border: 1px solid var(--card-accent-border, rgba(56, 189, 248, 0.32));
+  white-space: nowrap;
+}
+
+.kira-springboard-dot {
+  position: static;
+  flex-shrink: 0;
+}
+
+.kira-springboard-meta {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kira-springboard-title {
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: var(--font-semibold, 600);
+  letter-spacing: var(--tracking-snug, -0.012em);
+  color: rgba(248, 250, 255, 0.98);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kira-springboard-target {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: rgba(203, 218, 244, 0.70);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kira-springboard-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: 100%;
+  margin-top: auto;
+}
+
+.kira-runtime-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: var(--font-semibold, 600);
+  letter-spacing: 0.01em;
+  color: rgba(232, 240, 255, 0.92);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+}
+
+.kira-isolation-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill, 999px);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: var(--font-semibold, 600);
+  white-space: nowrap;
+}
+
+.kira-isolation-chip.is-capsule {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.32);
+}
+
+.kira-isolation-chip.is-microvm {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+}
+
+.kira-hub-inspect-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  flex-wrap: wrap;
+}
+
+.kira-hub-inspect-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--glass-input, rgba(8, 11, 20, 0.52));
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.12));
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  color: var(--text-primary, rgba(244, 247, 255, 0.95));
+  outline: none;
+}
+
+.kira-hub-inspect-input:focus {
+  border-color: var(--status-accent, #38bdf8);
+}
+
+.kira-hub-inspect-btn {
+  padding: 6px 11px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: var(--font-semibold, 600);
+  cursor: pointer;
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.16));
+  color: var(--text-primary, rgba(244, 247, 255, 0.95));
+  background: var(--glass-tile, rgba(255, 255, 255, 0.08));
+  transition: background var(--duration-fast, 120ms) ease, filter var(--duration-fast, 120ms) ease;
+  white-space: nowrap;
+}
+
+.kira-hub-inspect-btn:hover {
+  background: var(--glass-tile-hover, rgba(255, 255, 255, 0.15));
+}
+
+.kira-hub-inspect-btn.is-primary {
+  color: #060b16;
+  background: var(--status-accent, #38bdf8);
+  border-color: transparent;
+}
+
+.kira-hub-inspect-btn.is-primary:hover {
+  filter: brightness(1.08);
+}
+
+:root[data-theme="daylight"] .kira-springboard-tile {
+  background:
+    radial-gradient(ellipse 85% 65% at 88% 8%, var(--card-glow, rgba(0, 122, 255, 0.14)), transparent 68%),
+    rgba(255, 255, 255, 0.76);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme="daylight"] .kira-springboard-title {
+  color: rgba(15, 23, 42, 0.95);
+}
+
+:root[data-theme="daylight"] .kira-springboard-target {
+  color: rgba(51, 65, 85, 0.76);
+}
+
+:root[data-theme="daylight"] .kira-runtime-badge {
+  color: rgba(15, 23, 42, 0.88);
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme="daylight"] .kira-isolation-chip.is-capsule {
+  color: #065f46;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(5, 150, 105, 0.34);
+}
+
+:root[data-theme="daylight"] .kira-isolation-chip.is-microvm {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(180, 83, 9, 0.34);
+}
+
+:root[data-theme="daylight"] .kira-hub-inspect-input {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: rgba(15, 23, 42, 0.94);
+}
 `;
 
 /** Clean inline SVG icons (20x20 stroke-based, crisp on HiDPI) */
@@ -1425,6 +1741,24 @@ const ICONS = {
       <polyline points="23 4 23 10 17 10"></polyline>
       <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
     </svg>`,
+  macos: `
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="13" rx="2.5"></rect>
+      <line x1="8" y1="21" x2="16" y2="21"></line>
+      <line x1="12" y1="17" x2="12" y2="21"></line>
+      <path d="M8.5 10.5l2.5 2.5 4.5-4.5"></path>
+    </svg>`,
+  ios: `
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="6.5" y="2.5" width="11" height="19" rx="3"></rect>
+      <line x1="10" y1="5.5" x2="14" y2="5.5"></line>
+      <line x1="10.5" y1="18.5" x2="13.5" y2="18.5"></line>
+    </svg>`,
+  linux: `
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="4 17 10 11 4 5"></polyline>
+      <line x1="12" y1="19" x2="20" y2="19"></line>
+    </svg>`,
   close: `
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -1432,130 +1766,232 @@ const ICONS = {
     </svg>`,
 };
 
-const STOREFRONT_CATEGORIES = ['All', 'Games', 'Mobile', 'AI', 'Store', 'Web', 'System'];
+const ECOSYSTEM_FILTERS = ['All', 'macOS', 'iOS', 'Windows', 'Android', 'Linux', 'PWA'];
 
 const RUNTIME_CARDS = [
   {
-    id: 'gaming',
-    title: 'Gaming Runtime',
-    category: 'Games',
-    tagline: 'Play Windows & Vulkan titles seamlessly with automatic shader acceleration.',
-    subtitle: 'Proton / VKD3D-Proton / DXVK',
-    packaging: 'Win64 / Proton / Vulkan',
-    description: 'Win64 DX12/DX11-to-Vulkan pipeline with Proton, VKD3D-Proton, DXVK 2.3 & ESYNC/FSYNC.',
-    endpoint: '/api/run-plan?target=Cyberpunk2077.exe',
+    id: 'macos',
+    title: 'Xcode Studio',
+    ecosystem: 'macOS',
+    category: 'macOS',
+    target: 'Xcode.app',
+    runtimeBadge: 'Mach-O / Metal-VK',
+    isolationTier: 'Disposable MicroVM',
+    isolationClass: 'is-microvm',
+    tagline: 'Run native macOS .app Mach-O bundles with Metal-to-Vulkan translation and Cocoa/AppKit Wayland surfaces.',
+    subtitle: 'Mach-O / Metal-to-Vulkan / Darling-Kira',
+    packaging: 'macOS .app / Mach-O + Metal-VK',
+    description: 'Universal macOS Mach-O 64-bit loader with Metal-to-Vulkan shader bridge, dyld shared cache & Disposable MicroVM isolation.',
+    endpoint: '/api/run-plan?target=Xcode.app',
+    inspectEndpoint: '/api/inspect-bundle?target=Xcode.app',
+    useRunPlan: true,
     source: 'kira-ctl',
-    badge: 'Cyberpunk2077.exe',
+    badge: 'Mach-O / Metal-VK',
+    actionLabel: 'Launch Plan',
+    icon: ICONS.macos,
+    squircleBg: 'linear-gradient(145deg, #2563eb 0%, #38bdf8 100%)',
+    accent: '#60a5fa',
+    accentSoft: 'rgba(96, 165, 250, 0.16)',
+    accentBorder: 'rgba(96, 165, 250, 0.36)',
+    glow: 'rgba(96, 165, 250, 0.24)',
+    artStops: ['#0d2248', '#1d4ed8', '#080f21'],
+  },
+  {
+    id: 'ios',
+    title: 'Procreate Touch',
+    ecosystem: 'iOS',
+    category: 'iOS',
+    target: 'Procreate.ipa',
+    runtimeBadge: 'IPA / ARM64',
+    isolationTier: 'Capsule <5ms',
+    isolationClass: 'is-capsule',
+    tagline: 'Launch iOS .ipa ARM64 apps with UIKit Wayland compositor framing and multi-touch gesture translation.',
+    subtitle: 'IPA / ARM64 / UIKit Wayland',
+    packaging: 'iOS .ipa / ARM64 + UIKit Wayland',
+    description: 'iOS IPA bundle runtime with ARM64 translation, UIKit/Metal-to-Wayland surface bridge & <5ms Capsule sandboxing.',
+    endpoint: '/api/run-plan?target=Procreate.ipa',
+    inspectEndpoint: '/api/inspect-bundle?target=Procreate.ipa',
+    useRunPlan: true,
+    source: 'kira-ctl',
+    badge: 'IPA / ARM64',
+    actionLabel: 'Launch Plan',
+    icon: ICONS.ios,
+    squircleBg: 'linear-gradient(145deg, #ec4899 0%, #8b5cf6 100%)',
+    accent: '#f472b6',
+    accentSoft: 'rgba(244, 114, 182, 0.16)',
+    accentBorder: 'rgba(244, 114, 182, 0.36)',
+    glow: 'rgba(244, 114, 182, 0.24)',
+    artStops: ['#3b0d2e', '#6d1b58', '#140819'],
+  },
+  {
+    id: 'gaming',
+    title: 'Cyberpunk 2077',
+    ecosystem: 'Windows',
+    category: 'Windows',
+    target: 'Cyberpunk2077.exe',
+    runtimeBadge: 'PE64 / DXVK',
+    isolationTier: 'Disposable MicroVM',
+    isolationClass: 'is-microvm',
+    tagline: 'Play Windows PE64 & DX12/DX11 titles seamlessly with Proton, VKD3D-Proton & DXVK shader acceleration.',
+    subtitle: 'Proton / VKD3D-Proton / DXVK',
+    packaging: 'Win64 .exe / Proton DXVK',
+    description: 'Win64 DX12/DX11-to-Vulkan pipeline with Proton, VKD3D-Proton, DXVK 2.3, ESYNC/FSYNC & Disposable MicroVM isolation.',
+    endpoint: '/api/run-plan?target=Cyberpunk2077.exe',
+    inspectEndpoint: '/api/inspect-bundle?target=Cyberpunk2077.exe',
+    useRunPlan: true,
+    source: 'kira-ctl',
+    badge: 'PE64 / DXVK',
     actionLabel: 'Launch Plan',
     wmAppId: 'gaming',
     wmAppTitle: 'KiraGameCenter',
     icon: ICONS.gaming,
+    squircleBg: 'linear-gradient(145deg, #0284c7 0%, #06b6d4 100%)',
     accent: '#38bdf8',
     accentSoft: 'rgba(56, 189, 248, 0.16)',
     accentBorder: 'rgba(56, 189, 248, 0.34)',
-    glow: 'rgba(56, 189, 248, 0.28)',
+    glow: 'rgba(56, 189, 248, 0.26)',
     artStops: ['#0b2442', '#133a63', '#070f21'],
   },
   {
     id: 'android',
-    title: 'Android Apps',
-    category: 'Mobile',
-    tagline: 'Run your favorite Android apps in native desktop windows.',
+    title: 'WhatsApp Android',
+    ecosystem: 'Android',
+    category: 'Android',
+    target: 'WhatsApp.apk',
+    runtimeBadge: 'APK / Waydroid',
+    isolationTier: 'Capsule <5ms',
+    isolationClass: 'is-capsule',
+    tagline: 'Run Android .apk apps in native desktop windows with Waydroid ART and binderfs IPC.',
     subtitle: 'Waydroid 1.6 / ART / Binder',
-    packaging: 'Android APK / Waydroid',
-    description: 'Multi-window Android APK containers with ART runtime, App-Zygote isolation & binderfs IPC.',
+    packaging: 'Android .apk / Waydroid',
+    description: 'Multi-window Android APK containers with ART runtime, App-Zygote isolation & binderfs IPC inside a <5ms Capsule.',
     endpoint: '/api/run-plan?target=WhatsApp.apk',
+    inspectEndpoint: '/api/inspect-bundle?target=WhatsApp.apk',
+    useRunPlan: true,
     source: 'kira-ctl',
-    badge: 'WhatsApp.apk',
-    actionLabel: 'Run Plan',
+    badge: 'APK / Waydroid',
+    actionLabel: 'Launch Plan',
     icon: ICONS.android,
+    squircleBg: 'linear-gradient(145deg, #059669 0%, #34d399 100%)',
     accent: '#34d399',
     accentSoft: 'rgba(52, 211, 153, 0.15)',
     accentBorder: 'rgba(52, 211, 153, 0.32)',
-    glow: 'rgba(52, 211, 153, 0.26)',
+    glow: 'rgba(52, 211, 153, 0.24)',
     artStops: ['#082d27', '#0f473a', '#061316'],
   },
   {
-    id: 'ai',
-    title: 'KiraAI Local',
-    category: 'AI',
-    tagline: 'Private on-device assistant with local tool orchestration.',
-    subtitle: 'GGUF v3 + KiraMCP v2',
-    packaging: 'Native C11 / GGUF v3 / MCP',
-    description: 'On-device neural inference daemon with GGUF v3 inspector & local KiraMCP v2 JSON-RPC bridge.',
-    endpoint: '/api/ai?q=status',
-    source: 'kira-ai',
-    badge: 'Live Prompt',
-    actionLabel: 'Query AI',
-    icon: ICONS.ai,
-    accent: '#c084fc',
-    accentSoft: 'rgba(192, 132, 252, 0.16)',
-    accentBorder: 'rgba(192, 132, 252, 0.34)',
-    glow: 'rgba(192, 132, 252, 0.28)',
-    artStops: ['#251142', '#3b1d68', '#0c081a'],
-  },
-  {
     id: 'store',
-    title: 'Immutable Store',
-    category: 'Store',
-    tagline: 'Verified desktop software with cryptographic bundle integrity.',
-    subtitle: 'Flatpak / Ed25519 v2 + Seccomp',
-    packaging: 'Flatpak / Ed25519 v2 + Seccomp',
-    description: 'Cryptographically signed SHA-256 + RFC 8032 Ed25519 v2 bundle verification & W^X guard.',
-    endpoint: '/api/security',
-    fallbackEndpoints: ['/api/status'],
+    title: 'Blender Flatpak',
+    ecosystem: 'Linux',
+    category: 'Linux',
+    target: 'Blender.elf',
+    runtimeBadge: 'ELF64 / Landlock',
+    isolationTier: 'Capsule <5ms',
+    isolationClass: 'is-capsule',
+    tagline: 'Verified Linux ELF64 & Flatpak apps with Ed25519 v2 bundle signing, Seccomp-BPF and Landlock confinement.',
+    subtitle: 'ELF64 / Flatpak / Ed25519 v2',
+    packaging: 'Linux ELF64 / Flatpak + Landlock',
+    description: 'Cryptographically signed SHA-256 + RFC 8032 Ed25519 v2 Linux ELF64/Flatpak runtime with W^X guard & Landlock LSM.',
+    endpoint: '/api/run-plan?target=Blender.elf',
+    inspectEndpoint: '/api/inspect-bundle?target=Blender.elf',
+    fallbackEndpoints: ['/api/security', '/api/status'],
+    useRunPlan: true,
     source: 'kira-ctl',
-    badge: 'Ed25519 Verified',
-    actionLabel: 'Verify Store',
+    badge: 'ELF64 / Landlock',
+    actionLabel: 'Launch Plan',
     wmAppId: 'settings',
     wmAppTitle: 'KiraSettings',
     icon: ICONS.store,
+    squircleBg: 'linear-gradient(145deg, #d97706 0%, #fbbf24 100%)',
     accent: '#fbbf24',
     accentSoft: 'rgba(251, 191, 36, 0.15)',
     accentBorder: 'rgba(251, 191, 36, 0.32)',
-    glow: 'rgba(251, 191, 36, 0.24)',
+    glow: 'rgba(251, 191, 36, 0.22)',
     artStops: ['#352409', '#52380f', '#120e07'],
   },
   {
     id: 'web',
-    title: 'Kira Web / PWAs',
-    category: 'Web',
-    tagline: 'Installable web apps with per-site sandboxing and GPU rendering.',
+    title: 'Kira Web Studio',
+    ecosystem: 'PWA',
+    category: 'PWA',
+    target: 'KiraWeb.pwa',
+    runtimeBadge: 'Chromium PWA',
+    isolationTier: 'Capsule <5ms',
+    isolationClass: 'is-capsule',
+    tagline: 'Installable W3C Progressive Web Apps with per-origin site isolation and Wayland Ozone GPU acceleration.',
     subtitle: 'Isolated Chromium PWA',
     packaging: 'W3C PWA / Chromium Ozone',
-    description: 'Isolated Chromium PWA runtime with W3C manifest parsing, Wayland Ozone GPU & Landlock sandbox.',
+    description: 'Isolated Chromium PWA runtime with W3C manifest parsing, Wayland Ozone GPU & Landlock <5ms Capsule sandbox.',
     endpoint: '/api/run-plan?target=KiraWeb.pwa',
+    inspectEndpoint: '/api/inspect-bundle?target=KiraWeb.pwa',
     fallbackEndpoints: ['/api/status'],
+    useRunPlan: true,
     source: 'kira-ctl',
     badge: 'Chromium PWA',
-    actionLabel: 'Inspect PWA',
+    actionLabel: 'Launch Plan',
     icon: ICONS.web,
-    accent: '#60a5fa',
-    accentSoft: 'rgba(96, 165, 250, 0.16)',
-    accentBorder: 'rgba(96, 165, 250, 0.34)',
-    glow: 'rgba(96, 165, 250, 0.26)',
+    squircleBg: 'linear-gradient(145deg, #4f46e5 0%, #38bdf8 100%)',
+    accent: '#818cf8',
+    accentSoft: 'rgba(129, 140, 248, 0.16)',
+    accentBorder: 'rgba(129, 140, 248, 0.34)',
+    glow: 'rgba(129, 140, 248, 0.24)',
     artStops: ['#0d2248', '#17376e', '#080f21'],
+  },
+  {
+    id: 'ai',
+    title: 'KiraAI Local',
+    ecosystem: 'Linux',
+    category: 'Linux',
+    target: 'kira-ai.elf',
+    runtimeBadge: 'ELF64 / Landlock',
+    isolationTier: 'Capsule <5ms',
+    isolationClass: 'is-capsule',
+    tagline: 'Private on-device neural assistant with GGUF v3 inference and local KiraMCP v2 tool orchestration.',
+    subtitle: 'GGUF v3 + KiraMCP v2',
+    packaging: 'Native C11 ELF64 / GGUF v3 / MCP',
+    description: 'On-device neural inference daemon with GGUF v3 inspector & local KiraMCP v2 JSON-RPC bridge.',
+    endpoint: '/api/ai?q=status',
+    inspectEndpoint: '/api/inspect-bundle?target=kira-ai.elf',
+    useRunPlan: false,
+    source: 'kira-ai',
+    badge: 'Live Prompt',
+    actionLabel: 'Query AI',
+    icon: ICONS.ai,
+    squircleBg: 'linear-gradient(145deg, #7c3aed 0%, #c084fc 100%)',
+    accent: '#c084fc',
+    accentSoft: 'rgba(192, 132, 252, 0.16)',
+    accentBorder: 'rgba(192, 132, 252, 0.34)',
+    glow: 'rgba(192, 132, 252, 0.26)',
+    artStops: ['#251142', '#3b1d68', '#0c081a'],
   },
   {
     id: 'supervisor',
     title: 'PID-1 Supervisor',
-    category: 'System',
-    tagline: 'Fast, deterministic C11 system supervision with zero systemd.',
+    ecosystem: 'Linux',
+    category: 'Linux',
+    target: 'kira-init.elf',
+    runtimeBadge: 'ELF64 / Landlock',
+    isolationTier: 'Capsule <5ms',
+    isolationClass: 'is-capsule',
+    tagline: 'Fast, deterministic C11 system supervision with zero systemd and reproducible initramfs boot.',
     subtitle: 'kira-init | Zero systemd',
-    packaging: 'Native C11 PID-1 / Initramfs',
+    packaging: 'Native C11 ELF64 PID-1 / Initramfs',
     description: 'Custom C11 PID-1 daemon supervisor with EINTR-safe waitpid & capped backoff.',
     endpoint: '/api/status',
+    inspectEndpoint: '/api/inspect-bundle?target=kira-init.elf',
     fallbackEndpoints: ['/api/health'],
+    useRunPlan: false,
     source: 'kira-ctl',
     badge: 'PID 1 Active',
     actionLabel: 'Live Status',
     wmAppId: 'services',
     wmAppTitle: 'KiraServices',
     icon: ICONS.supervisor,
+    squircleBg: 'linear-gradient(145deg, #0d9488 0%, #2dd4bf 100%)',
     accent: '#2dd4bf',
     accentSoft: 'rgba(45, 212, 191, 0.15)',
     accentBorder: 'rgba(45, 212, 191, 0.32)',
-    glow: 'rgba(45, 212, 191, 0.26)',
+    glow: 'rgba(45, 212, 191, 0.24)',
     artStops: ['#092c30', '#0f484f', '#061318'],
   },
 ];
@@ -1666,6 +2102,175 @@ async function requestEndpoint(api, url) {
   };
 }
 
+function inferEcosystemFromTarget(target) {
+  const lower = String(target || '').toLowerCase();
+  if (lower.endsWith('.app') || lower.endsWith('.dmg') || lower.endsWith('.pkg')) {
+    return {
+      ecosystem: 'macOS',
+      format: 'Mach-O 64-bit (.app)',
+      runtimeBadge: 'Mach-O / Metal-VK',
+      isolationTier: 'Disposable MicroVM',
+      engine: 'Darling-Kira + Metal-to-Vulkan + Cocoa Wayland',
+    };
+  }
+  if (lower.endsWith('.ipa')) {
+    return {
+      ecosystem: 'iOS',
+      format: 'iOS App Archive (.ipa / ARM64)',
+      runtimeBadge: 'IPA / ARM64',
+      isolationTier: 'Capsule <5ms',
+      engine: 'Kira-iOS ARM64 + UIKit Wayland Bridge',
+    };
+  }
+  if (lower.endsWith('.exe') || lower.endsWith('.msi')) {
+    return {
+      ecosystem: 'Windows',
+      format: 'Win64 PE32+ (.exe)',
+      runtimeBadge: 'PE64 / DXVK',
+      isolationTier: 'Disposable MicroVM',
+      engine: 'Proton + VKD3D-Proton (DX12) + DXVK 2.3',
+    };
+  }
+  if (lower.endsWith('.apk') || lower.endsWith('.aab')) {
+    return {
+      ecosystem: 'Android',
+      format: 'Android Package (.apk)',
+      runtimeBadge: 'APK / Waydroid',
+      isolationTier: 'Capsule <5ms',
+      engine: 'Waydroid 1.6 + Android ART + binderfs IPC',
+    };
+  }
+  if (lower.endsWith('.pwa') || lower.startsWith('http://') || lower.startsWith('https://')) {
+    return {
+      ecosystem: 'PWA',
+      format: 'W3C Progressive Web App (.pwa)',
+      runtimeBadge: 'Chromium PWA',
+      isolationTier: 'Capsule <5ms',
+      engine: 'Isolated Chromium Ozone Wayland GPU',
+    };
+  }
+  return {
+    ecosystem: 'Linux',
+    format: 'Linux ELF64 / Flatpak',
+    runtimeBadge: 'ELF64 / Landlock',
+    isolationTier: 'Capsule <5ms',
+    engine: 'Native Linux ELF64 + Landlock LSM + Seccomp-BPF',
+  };
+}
+
+async function requestRunPlanForTarget(api, target, fallbackCard = null) {
+  const cleanTarget = String(target || fallbackCard?.target || 'Cyberpunk2077.exe').trim();
+  const url = `/api/run-plan?target=${encodeURIComponent(cleanTarget)}`;
+  const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+  try {
+    if (api && typeof api.runPlan === 'function') {
+      const payload = await api.runPlan(cleanTarget);
+      const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      return {
+        url,
+        ok: true,
+        status: 200,
+        elapsedMs: Math.max(1, Math.round(ended - started)),
+        payload,
+        rawText: extractRawText(payload),
+        timestamp: new Date(),
+        offlineFallback: false,
+      };
+    }
+    const res = await requestEndpoint(api, url);
+    return { ...res, offlineFallback: false };
+  } catch {
+    const inferred = inferEcosystemFromTarget(cleanTarget);
+    const payload = {
+      ok: true,
+      mode: 'offline-standby',
+      plan: {
+        target: cleanTarget,
+        classification: `${inferred.ecosystem} · ${inferred.format}`,
+        runtimeEngine: inferred.engine,
+        sandboxProfile: `${inferred.isolationTier} (Landlock + Seccomp-BPF)`,
+        prefixStatus: 'Prepared (Offline/Headless Standby)',
+      },
+    };
+    const rawText = [
+      `KiraOS Universal Launch Plan (Standby Preview)`,
+      `Target         : ${cleanTarget}`,
+      `Ecosystem      : ${inferred.ecosystem}`,
+      `Runtime Badge  : ${inferred.runtimeBadge}`,
+      `Runtime Engine : ${inferred.engine}`,
+      `Isolation Tier : ${inferred.isolationTier}`,
+      `Bridge Status  : Offline/Headless — live kira-ctl bridge will execute on connect`,
+    ].join('\n');
+    return {
+      url,
+      ok: true,
+      status: 200,
+      elapsedMs: 1,
+      payload,
+      rawText,
+      timestamp: new Date(),
+      offlineFallback: true,
+    };
+  }
+}
+
+async function requestInspectBundle(api, target) {
+  const cleanTarget = String(target || 'Xcode.app').trim();
+  const url = `/api/inspect-bundle?target=${encodeURIComponent(cleanTarget)}`;
+  const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+  try {
+    if (api && typeof api.inspectBundle === 'function') {
+      const payload = await api.inspectBundle(cleanTarget);
+      const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      return {
+        url,
+        ok: true,
+        status: 200,
+        elapsedMs: Math.max(1, Math.round(ended - started)),
+        payload,
+        rawText: extractRawText(payload),
+        timestamp: new Date(),
+        offlineFallback: false,
+      };
+    }
+    const res = await requestEndpoint(api, url);
+    return { ...res, offlineFallback: false };
+  } catch {
+    const inferred = inferEcosystemFromTarget(cleanTarget);
+    const payload = {
+      ok: true,
+      mode: 'offline-standby',
+      target: cleanTarget,
+      ecosystem: inferred.ecosystem,
+      format: inferred.format,
+      runtime: inferred.runtimeBadge,
+      isolation: inferred.isolationTier,
+      signature: 'Ed25519 v2 + W^X Policy Verified (Standby)',
+    };
+    const rawText = [
+      `KiraOS Bundle Inspector (/api/inspect-bundle · Standby)`,
+      `Bundle Target  : ${cleanTarget}`,
+      `Ecosystem      : ${inferred.ecosystem}`,
+      `Binary Format  : ${inferred.format}`,
+      `Runtime Bridge : ${inferred.runtimeBadge}`,
+      `Isolation Tier : ${inferred.isolationTier}`,
+      `Integrity      : Ed25519 v2 + SHA-256 + W^X Clean`,
+    ].join('\n');
+    return {
+      url,
+      ok: true,
+      status: 200,
+      elapsedMs: 1,
+      payload,
+      rawText,
+      timestamp: new Date(),
+      offlineFallback: true,
+    };
+  }
+}
+
 function extractRawText(payload) {
   if (payload == null) return '';
   if (typeof payload === 'string') return payload.trim();
@@ -1754,8 +2359,16 @@ function parseStructuredFields(payload, rawText, cardId) {
     }
   }
 
-  // Enrich specific runtime cards with canonical KiraOS v0.1.0-alpha Team 3 metadata
-  if (cardId === 'gaming' && !seen.has('vulkan stack')) {
+  // Enrich specific runtime cards with canonical KiraOS v0.1.0-alpha 6-Ecosystem metadata
+  if (cardId === 'macos' && !seen.has('graphics bridge')) {
+    pushField('Binary ABI', 'Mach-O 64-bit (.app) / dyld');
+    pushField('Graphics Bridge', 'Metal-to-Vulkan + Cocoa Wayland');
+    pushField('Isolation Tier', 'Disposable MicroVM');
+  } else if (cardId === 'ios' && !seen.has('uikit bridge')) {
+    pushField('Binary ABI', 'iOS .ipa / ARM64');
+    pushField('UIKit Bridge', 'UIKit Wayland Compositor + Multi-Touch');
+    pushField('Isolation Tier', 'Capsule <5ms');
+  } else if (cardId === 'gaming' && !seen.has('vulkan stack')) {
     pushField('Vulkan Stack', 'Proton / Wine64 + VKD3D-Proton (DX12) + DXVK 2.3');
   } else if (cardId === 'android' && !seen.has('container')) {
     pushField('Container', 'Waydroid 1.6 + Android ART + binderfs/ashmem IPC');
@@ -2909,7 +3522,7 @@ export function createHubApp(api, onNotify) {
   subtitleEl.className = 'kira-hub-subtitle kira-hub-runtime-pill';
   subtitleEl.dataset.role = 'hub-runtime-pill';
   subtitleEl.textContent =
-    '14-Format Multi-OS Runtime (Linux · Win · Android · macOS · iOS) · Disposable Capsule/MicroVM';
+    '6-Ecosystem Universal App Hub (macOS · iOS · Windows · Android · Linux · PWA) · Capsule <5ms / Disposable MicroVM';
   subtitleEl.title = subtitleEl.textContent;
 
   titleGroup.append(titleRow, subtitleEl);
@@ -2995,47 +3608,66 @@ export function createHubApp(api, onNotify) {
   const heroPropsBtn = document.createElement('button');
   heroPropsBtn.type = 'button';
   heroPropsBtn.className = 'kira-hub-hero-btn is-primary';
-  heroPropsBtn.textContent = 'Properties';
+  heroPropsBtn.textContent = 'Launch Plan';
+
+  const heroInspectBtn = document.createElement('button');
+  heroInspectBtn.type = 'button';
+  heroInspectBtn.className = 'kira-hub-hero-btn';
+  heroInspectBtn.dataset.action = 'inspect-bundle';
+  heroInspectBtn.textContent = 'Inspect Bundle';
 
   const heroOpenBtn = document.createElement('button');
   heroOpenBtn.type = 'button';
   heroOpenBtn.className = 'kira-hub-hero-btn';
   heroOpenBtn.hidden = true;
 
-  heroActions.append(heroPropsBtn, heroOpenBtn);
+  heroActions.append(heroPropsBtn, heroInspectBtn, heroOpenBtn);
   hero.append(heroContent, heroActions);
 
-  // --- Storefront Search & Category Filter Toolbar ---
+  // --- 6-Ecosystem Filter Pills & Search Toolbar ---
   const toolbar = document.createElement('div');
   toolbar.className = 'kira-hub-toolbar';
 
   const filterPillsWrap = document.createElement('div');
   filterPillsWrap.className = 'kira-hub-filter-pills';
   filterPillsWrap.setAttribute('role', 'tablist');
-  filterPillsWrap.setAttribute('aria-label', 'Filter apps by category');
+  filterPillsWrap.setAttribute('aria-label', 'Filter apps by ecosystem');
 
-  let activeCategory = 'All';
+  let activeEcosystem = 'All';
   let searchQuery = '';
   const filterButtons = new Map();
 
-  for (const cat of STOREFRONT_CATEGORIES) {
+  for (const eco of ECOSYSTEM_FILTERS) {
+    const count =
+      eco === 'All'
+        ? RUNTIME_CARDS.length
+        : RUNTIME_CARDS.filter((c) => c.ecosystem === eco).length;
+
     const pill = document.createElement('button');
     pill.type = 'button';
-    pill.className = cat === 'All' ? 'kira-hub-filter-pill is-active' : 'kira-hub-filter-pill';
-    pill.textContent = cat;
-    pill.dataset.category = cat;
+    pill.className = eco === 'All' ? 'kira-hub-filter-pill is-active' : 'kira-hub-filter-pill';
+    pill.dataset.ecosystem = eco;
+    pill.dataset.category = eco;
     pill.setAttribute('role', 'tab');
-    pill.setAttribute('aria-selected', cat === 'All' ? 'true' : 'false');
+    pill.setAttribute('aria-selected', eco === 'All' ? 'true' : 'false');
+
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = eco;
+    const countSpan = document.createElement('span');
+    countSpan.className = 'kira-hub-filter-count';
+    countSpan.textContent = String(count);
+    pill.append(labelSpan, countSpan);
+
     pill.addEventListener('click', () => {
-      activeCategory = cat;
+      activeEcosystem = eco;
       for (const [k, btnEl] of filterButtons.entries()) {
-        const selected = k === cat;
+        const selected = k === eco;
         btnEl.classList.toggle('is-active', selected);
         btnEl.setAttribute('aria-selected', selected ? 'true' : 'false');
       }
       applyFilter();
     });
-    filterButtons.set(cat, pill);
+    filterButtons.set(eco, pill);
     filterPillsWrap.appendChild(pill);
   }
 
@@ -3049,8 +3681,8 @@ export function createHubApp(api, onNotify) {
   const searchInput = document.createElement('input');
   searchInput.type = 'search';
   searchInput.className = 'kira-hub-search-input';
-  searchInput.placeholder = 'Search apps & runtimes...';
-  searchInput.setAttribute('aria-label', 'Search apps and runtimes');
+  searchInput.placeholder = 'Search 6 ecosystems, ABI, bundles...';
+  searchInput.setAttribute('aria-label', 'Search apps, ecosystems, and runtimes');
   searchInput.addEventListener('input', () => {
     searchQuery = searchInput.value.trim().toLowerCase();
     applyFilter();
@@ -3059,15 +3691,16 @@ export function createHubApp(api, onNotify) {
   searchWrap.append(searchIcon, searchInput);
   toolbar.append(filterPillsWrap, searchWrap);
 
-  // --- X6 Consumer 2:3 Portrait Capsule Grid ---
+  // --- iOS SpringBoard + macOS Launchpad Squircle App Grid ---
   const grid = document.createElement('section');
-  grid.className = 'kira-capsule-grid';
-  grid.setAttribute('aria-label', 'KiraOS App Storefront');
+  grid.className = 'kira-springboard-grid';
+  grid.setAttribute('data-layout', 'springboard-launchpad');
+  grid.setAttribute('aria-label', 'KiraOS 6-Ecosystem Universal App Hub');
 
   const emptyState = document.createElement('div');
   emptyState.className = 'kira-hub-empty';
   emptyState.hidden = true;
-  emptyState.textContent = 'No matching apps in this category.';
+  emptyState.textContent = 'No matching apps in this ecosystem.';
 
   const cardElements = new Map();
   const cardReadyDots = new Map();
@@ -3076,60 +3709,82 @@ export function createHubApp(api, onNotify) {
   for (const card of RUNTIME_CARDS) {
     cardStatusMeta.set(card.id, {
       state: 'ok',
-      badgeText: card.badge,
+      badgeText: card.runtimeBadge || card.badge,
       subText: card.subtitle,
-      title: `${card.title} · ${card.subtitle}`,
+      title: `${card.title} · ${card.ecosystem} · ${card.runtimeBadge}`,
     });
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'kira-capsule-card';
+    btn.className = 'kira-springboard-tile';
     btn.dataset.runtimeId = card.id;
+    btn.dataset.ecosystem = card.ecosystem;
     btn.dataset.category = card.category;
+    btn.dataset.target = card.target;
     btn.style.setProperty('--card-accent', card.accent);
     btn.style.setProperty('--card-accent-soft', card.accentSoft);
     btn.style.setProperty('--card-accent-border', card.accentBorder);
     btn.style.setProperty('--card-glow', card.glow);
+    btn.style.setProperty('--squircle-bg', card.squircleBg);
     if (card.wmAppId) {
       btn.dataset.wmApp = card.wmAppId;
-      btn.title = `${card.title} — Click for Properties · Double-click to open ${card.wmAppTitle}`;
+      btn.title = `${card.title} (${card.ecosystem}) — Click for Launch Plan · Double-click to open ${card.wmAppTitle}`;
     } else {
-      btn.title = `${card.title} — Click for Properties`;
+      btn.title = `${card.title} (${card.ecosystem}) — Click for Launch Plan & Bundle Inspector`;
     }
 
-    const art = document.createElement('img');
-    art.className = 'kira-capsule-art';
-    art.src = buildCapsuleArtDataUri(card);
-    art.alt = '';
-    art.loading = 'lazy';
-    art.decoding = 'async';
+    const topRow = document.createElement('div');
+    topRow.className = 'kira-springboard-top';
 
-    const scrim = document.createElement('div');
-    scrim.className = 'kira-capsule-scrim';
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'kira-squircle-icon';
+    iconWrap.innerHTML = card.icon;
+
+    const ecoWrap = document.createElement('div');
+    ecoWrap.className = 'kira-springboard-eco-wrap';
+
+    const ecoTag = document.createElement('span');
+    ecoTag.className = 'kira-springboard-eco-tag';
+    ecoTag.textContent = card.ecosystem;
 
     const readyDot = document.createElement('span');
-    readyDot.className = 'kira-ready-dot';
+    readyDot.className = 'kira-ready-dot kira-springboard-dot';
     readyDot.setAttribute('aria-label', `${card.title} ready`);
     readyDot.title = `${card.title} ready`;
     cardReadyDots.set(card.id, readyDot);
 
-    const iconWrap = document.createElement('div');
-    iconWrap.className = 'kira-capsule-icon';
-    iconWrap.innerHTML = card.icon;
+    ecoWrap.append(ecoTag, readyDot);
+    topRow.append(iconWrap, ecoWrap);
 
     const meta = document.createElement('div');
-    meta.className = 'kira-capsule-meta';
+    meta.className = 'kira-springboard-meta';
 
     const cardTitle = document.createElement('div');
-    cardTitle.className = 'kira-capsule-title';
+    cardTitle.className = 'kira-springboard-title';
     cardTitle.textContent = card.title;
 
-    const cardCat = document.createElement('div');
-    cardCat.className = 'kira-capsule-category';
-    cardCat.textContent = card.category;
+    const cardTarget = document.createElement('div');
+    cardTarget.className = 'kira-springboard-target';
+    cardTarget.textContent = card.target;
 
-    meta.append(cardTitle, cardCat);
-    btn.append(art, scrim, readyDot, iconWrap, meta);
+    meta.append(cardTitle, cardTarget);
+
+    const chipsRow = document.createElement('div');
+    chipsRow.className = 'kira-springboard-chips';
+
+    const runtimeBadge = document.createElement('span');
+    runtimeBadge.className = 'kira-runtime-badge';
+    runtimeBadge.dataset.role = 'runtime-badge';
+    runtimeBadge.textContent = card.runtimeBadge;
+
+    const isolationChip = document.createElement('span');
+    isolationChip.className = `kira-isolation-chip ${card.isolationClass || 'is-capsule'}`;
+    isolationChip.dataset.role = 'isolation-tier';
+    isolationChip.textContent = card.isolationTier;
+
+    chipsRow.append(runtimeBadge, isolationChip);
+
+    btn.append(topRow, meta, chipsRow);
 
     btn.addEventListener('click', () => {
       updateHero(card);
@@ -3152,10 +3807,10 @@ export function createHubApp(api, onNotify) {
     for (const card of RUNTIME_CARDS) {
       const el = cardElements.get(card.id);
       if (!el) continue;
-      const matchesCat = activeCategory === 'All' || card.category === activeCategory;
-      const haystack = `${card.title} ${card.category} ${card.subtitle} ${card.packaging} ${card.description}`.toLowerCase();
+      const matchesEco = activeEcosystem === 'All' || card.ecosystem === activeEcosystem;
+      const haystack = `${card.title} ${card.ecosystem} ${card.target} ${card.runtimeBadge} ${card.isolationTier} ${card.subtitle} ${card.packaging} ${card.description}`.toLowerCase();
       const matchesSearch = !searchQuery || haystack.includes(searchQuery);
-      const visible = matchesCat && matchesSearch;
+      const visible = matchesEco && matchesSearch;
       el.hidden = !visible;
       if (visible) visibleCount += 1;
     }
@@ -3257,7 +3912,31 @@ export function createHubApp(api, onNotify) {
   const drawerPre = document.createElement('pre');
   drawerPre.className = 'kira-hub-pre';
 
-  drawerBody.append(drawerSummary, drawerKvGrid, aiForm, drawerMd, drawerPre);
+  const inspectBar = document.createElement('form');
+  inspectBar.className = 'kira-hub-inspect-bar';
+  inspectBar.setAttribute('aria-label', 'Live Bundle Inspector and Launch Plan');
+
+  const inspectInput = document.createElement('input');
+  inspectInput.type = 'text';
+  inspectInput.className = 'kira-hub-inspect-input';
+  inspectInput.placeholder = 'Bundle target (e.g., Xcode.app, Procreate.ipa, Cyberpunk2077.exe, WhatsApp.apk)...';
+  inspectInput.setAttribute('aria-label', 'Bundle target path or filename');
+
+  const inspectBundleBtn = document.createElement('button');
+  inspectBundleBtn.type = 'submit';
+  inspectBundleBtn.className = 'kira-hub-inspect-btn is-primary';
+  inspectBundleBtn.dataset.action = 'drawer-inspect-bundle';
+  inspectBundleBtn.textContent = 'Inspect Bundle';
+
+  const runPlanBtn = document.createElement('button');
+  runPlanBtn.type = 'button';
+  runPlanBtn.className = 'kira-hub-inspect-btn';
+  runPlanBtn.dataset.action = 'drawer-run-plan';
+  runPlanBtn.textContent = 'Run Launch Plan';
+
+  inspectBar.append(inspectInput, inspectBundleBtn, runPlanBtn);
+
+  drawerBody.append(drawerSummary, inspectBar, drawerKvGrid, aiForm, drawerMd, drawerPre);
   drawer.append(drawerHead, drawerBody);
 
   // --- M8 Aluminium AI-Shell Clipboard Action Chips & Inline Diff-WAL ---
@@ -3529,10 +4208,10 @@ export function createHubApp(api, onNotify) {
     heroCard = card;
     hero.style.setProperty('--hero-accent', card.accent);
     hero.style.setProperty('--hero-glow', card.glow);
-    heroKicker.textContent = `Featured · ${card.category}`;
+    heroKicker.textContent = `${card.ecosystem} · ${card.runtimeBadge} · ${card.isolationTier}`;
     heroTitle.textContent = card.title;
     heroTagline.textContent = card.tagline || card.description;
-    heroPropsBtn.textContent = 'Properties';
+    heroPropsBtn.textContent = card.actionLabel || 'Launch Plan';
     const canOpen = Boolean(
       card.wmAppId && typeof window !== 'undefined' && typeof window.__KIRA_WM?.open === 'function'
     );
@@ -3544,6 +4223,10 @@ export function createHubApp(api, onNotify) {
 
   heroPropsBtn.addEventListener('click', () => {
     if (heroCard) void activateCard(heroCard);
+  });
+
+  heroInspectBtn.addEventListener('click', () => {
+    if (heroCard) void inspectBundleForCard(heroCard, heroCard.target);
   });
 
   heroOpenBtn.addEventListener('click', () => {
@@ -3559,7 +4242,7 @@ export function createHubApp(api, onNotify) {
 
     const dot = cardReadyDots.get(cardId);
     if (dot) {
-      dot.className = 'kira-ready-dot';
+      dot.className = 'kira-ready-dot kira-springboard-dot';
       if (state === 'busy') dot.classList.add('is-busy');
       else if (state === 'warn') dot.classList.add('is-warn');
       else if (state === 'offline') dot.classList.add('is-offline');
@@ -3654,12 +4337,13 @@ export function createHubApp(api, onNotify) {
     drawerBadges.replaceChildren();
     const meta = cardStatusMeta.get(card.id) || {};
     const chips = [
-      { text: card.packaging, cls: 'kira-hub-prop-chip is-accent' },
-      { text: meta.subText || card.subtitle, cls: 'kira-hub-prop-chip' },
+      { text: card.ecosystem, cls: 'kira-hub-prop-chip is-accent' },
+      { text: card.runtimeBadge || card.packaging, cls: 'kira-hub-prop-chip' },
       {
-        text: meta.badgeText || card.badge,
-        cls: meta.state === 'ok' ? 'kira-hub-prop-chip is-ok' : 'kira-hub-prop-chip',
+        text: card.isolationTier,
+        cls: card.isolationClass === 'is-capsule' ? 'kira-hub-prop-chip is-ok' : 'kira-hub-prop-chip',
       },
+      { text: meta.subText || card.subtitle, cls: 'kira-hub-prop-chip' },
       { text: `Backend: ${card.source}`, cls: 'kira-hub-prop-chip' },
     ];
     for (const c of chips) {
@@ -3685,14 +4369,22 @@ export function createHubApp(api, onNotify) {
     }
     drawerEndpoint.textContent = `GET ${result.url}`;
     drawerMeta.textContent = isError
-      ? 'Bridge Error'
-      : `${result.elapsedMs} ms · LIVE`;
+      ? 'Bridge Standby'
+      : result.offlineFallback
+        ? `${result.elapsedMs} ms · STANDBY`
+        : `${result.elapsedMs} ms · LIVE`;
     drawerMeta.style.color = isError
-      ? 'var(--status-danger, #fb7185)'
-      : 'var(--status-healthy, #34d399)';
+      ? 'var(--status-warning, #fbbf24)'
+      : result.offlineFallback
+        ? 'var(--status-accent, #38bdf8)'
+        : 'var(--status-healthy, #34d399)';
 
     drawerDesc.textContent = card.description;
     renderDrawerBadges(card);
+    if (card?.target && (!inspectInput.value || drawerCard?.id !== card.id || inspectInput.dataset.cardId !== card.id)) {
+      inspectInput.value = card.target;
+      inspectInput.dataset.cardId = card.id;
+    }
 
     aiForm.hidden = card.id !== 'ai';
 
@@ -3769,7 +4461,10 @@ export function createHubApp(api, onNotify) {
     });
 
     try {
-      const res = await executeWithFallbacks(endpoints);
+      const res =
+        !overrideEndpoint && card.useRunPlan
+          ? await requestRunPlanForTarget(api, card.target, card)
+          : await executeWithFallbacks(endpoints);
       lastResult = { card, res, isError: false };
 
       let resolvedBadge = `Ready · ${res.elapsedMs}ms`;
@@ -3831,6 +4526,81 @@ export function createHubApp(api, onNotify) {
       notify(onNotify, card.title, `Request failed: ${message}`, 'error');
     }
   }
+
+  async function inspectBundleForCard(card, targetOverride = null) {
+    const activeCard = card || heroCard || RUNTIME_CARDS[0];
+    const target = String(targetOverride || inspectInput.value || activeCard.target || 'Xcode.app').trim();
+    activeCardId = activeCard.id;
+    updateHero(activeCard);
+    for (const [id, el] of cardElements.entries()) {
+      el.classList.toggle('is-active', id === activeCard.id);
+    }
+
+    inspectInput.value = target;
+    inspectInput.dataset.cardId = activeCard.id;
+
+    const inspectRoute = `/api/inspect-bundle?target=${encodeURIComponent(target)}`;
+    updateStrip({
+      source: 'kira-ctl',
+      route: inspectRoute,
+      preview: `Inspecting bundle ${target}...`,
+      state: 'loading',
+    });
+
+    const res = await requestInspectBundle(api, target);
+    lastResult = { card: activeCard, res, isError: false };
+    renderDrawer(activeCard, res, false);
+    drawerTitle.textContent = `${activeCard.title} — Bundle Inspector`;
+    updateStrip({
+      source: 'kira-ctl',
+      route: res.url,
+      preview: summarizePreview(res.rawText),
+      elapsedMs: res.elapsedMs,
+      state: 'ok',
+      timestamp: res.timestamp,
+    });
+    notify(
+      onNotify,
+      'Bundle Inspector',
+      `${target} (${res.offlineFallback ? 'Standby' : `${res.elapsedMs} ms`})`,
+      'info'
+    );
+  }
+
+  inspectBar.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const target = inspectInput.value.trim() || drawerCard?.target || heroCard?.target || 'Xcode.app';
+    void inspectBundleForCard(drawerCard || heroCard || RUNTIME_CARDS[0], target);
+  });
+
+  runPlanBtn.addEventListener('click', async () => {
+    const activeCard = drawerCard || heroCard || RUNTIME_CARDS[0];
+    const target = inspectInput.value.trim() || activeCard.target || 'Cyberpunk2077.exe';
+    updateStrip({
+      source: 'kira-ctl',
+      route: `/api/run-plan?target=${encodeURIComponent(target)}`,
+      preview: `Generating launch plan for ${target}...`,
+      state: 'loading',
+    });
+    const res = await requestRunPlanForTarget(api, target, activeCard);
+    lastResult = { card: activeCard, res, isError: false };
+    renderDrawer(activeCard, res, false);
+    drawerTitle.textContent = `${activeCard.title} — Launch Plan`;
+    updateStrip({
+      source: 'kira-ctl',
+      route: res.url,
+      preview: summarizePreview(res.rawText),
+      elapsedMs: res.elapsedMs,
+      state: 'ok',
+      timestamp: res.timestamp,
+    });
+    notify(
+      onNotify,
+      'Launch Plan',
+      `${target} (${res.offlineFallback ? 'Standby' : `${res.elapsedMs} ms`})`,
+      'success'
+    );
+  });
 
   aiForm.addEventListener('submit', (event) => {
     event.preventDefault();

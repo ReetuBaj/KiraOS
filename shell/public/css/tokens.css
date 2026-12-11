@@ -150,7 +150,7 @@
   /* --- Typography --- */
   /* RFC-W25-T2: Crisp Inter OpenType Features at 1920x1080 HiDPI */
   --kira-font-features: 'cv02', 'cv03', 'cv04', 'cv11';
-  --font-sans: 'Inter', 'KiraDevanagari', 'Noto Sans Devanagari', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, Monaco, Consolas, monospace;
 
   /* X8: Dynamic Type Scale (clamped <= 1.5) */
@@ -1724,6 +1724,134 @@ samp {
   white-space: nowrap;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+
+/* --------------------------------------------------------------------------
+   14. macOS + iOS + Aluminium-OS 1920x1080 HiDPI Surface & Ecosystem Tokens
+   -------------------------------------------------------------------------- */
+:root {
+  /* Menu Bar & Dynamic Island */
+  --menubar-blur: blur(28px) saturate(180%);
+  --di-bg: rgba(8, 10, 16, 0.90);
+  --di-bg-expanded: rgba(10, 13, 22, 0.94);
+  --di-border: rgba(255, 255, 255, 0.16);
+  --di-rim-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --di-shadow: 0 10px 28px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.36);
+  --di-shadow-expanded: 0 22px 54px rgba(0, 0, 0, 0.68), 0 6px 18px rgba(0, 0, 0, 0.42);
+  --di-fg: #f8fafc;
+  --di-fg-muted: #cbd5e1;
+  --di-mic-live: #fb7185;
+  --di-mic-glow: rgba(251, 113, 133, 0.34);
+  --di-spring: cubic-bezier(0.22, 1.24, 0.36, 1);
+
+  /* Dock Parabolic Magnification */
+  --dock-scale: 1;
+  --dock-lift-px: -18px;
+  --dock-dot-color: #93c5fd;
+  --dock-dot-glow: 0 0 8px rgba(147, 197, 253, 0.88);
+  --dock-sep-color: rgba(255, 255, 255, 0.22);
+
+  /* Stage Manager & Mission Control */
+  --stage-card-bg: rgba(15, 19, 32, 0.78);
+  --stage-card-bg-hover: rgba(22, 28, 46, 0.88);
+  --stage-card-border: rgba(255, 255, 255, 0.16);
+  --stage-card-border-active: rgba(124, 140, 255, 0.62);
+  --stage-card-shadow: 0 14px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+  --mc-bar-bg: rgba(12, 16, 28, 0.80);
+  --mc-space-bg: rgba(255, 255, 255, 0.08);
+  --mc-space-bg-active: rgba(124, 140, 255, 0.24);
+
+  /* iOS Control Center Bento & Pill Sliders (WCAG AA >= 4.5:1) */
+  --cc-card-bg: rgba(16, 20, 34, 0.78);
+  --cc-card-bg-hover: rgba(24, 30, 48, 0.86);
+  --cc-card-border: rgba(255, 255, 255, 0.15);
+  --cc-slider-track: rgba(255, 255, 255, 0.12);
+  --cc-slider-fill: linear-gradient(90deg, rgba(124, 140, 255, 0.90) 0%, rgba(165, 180, 252, 0.96) 100%);
+  --cc-contrast-bg: rgba(16, 24, 38, 0.86);
+  --cc-contrast-active-bg: rgba(16, 185, 129, 0.22);
+  --cc-contrast-active-border: rgba(52, 211, 153, 0.56);
+
+  /* SpringBoard 6-Ecosystem Badge Palette (WCAG AA >= 4.5:1 on dark glass) */
+  --eco-macos-bg: rgba(148, 163, 184, 0.22);
+  --eco-macos-fg: #f1f5f9;
+  --eco-macos-border: rgba(203, 213, 225, 0.42);
+
+  --eco-ios-bg: rgba(56, 189, 248, 0.22);
+  --eco-ios-fg: #bae6fd;
+  --eco-ios-border: rgba(56, 189, 248, 0.46);
+
+  --eco-windows-bg: rgba(59, 130, 246, 0.24);
+  --eco-windows-fg: #bfdbfe;
+  --eco-windows-border: rgba(96, 165, 250, 0.48);
+
+  --eco-android-bg: rgba(34, 197, 94, 0.22);
+  --eco-android-fg: #bbf7d0;
+  --eco-android-border: rgba(74, 222, 128, 0.46);
+
+  --eco-linux-bg: rgba(245, 158, 11, 0.22);
+  --eco-linux-fg: #fde68a;
+  --eco-linux-border: rgba(251, 191, 36, 0.48);
+
+  --eco-pwa-bg: rgba(168, 85, 247, 0.24);
+  --eco-pwa-fg: #e9d5ff;
+  --eco-pwa-border: rgba(192, 132, 252, 0.48);
+}
+
+:root[data-theme="daylight"] {
+  --di-bg: rgba(15, 18, 28, 0.92);
+  --di-bg-expanded: rgba(12, 15, 24, 0.96);
+  --di-fg: #f8fafc;
+  --di-fg-muted: #cbd5e1;
+
+  --stage-card-bg: rgba(255, 255, 255, 0.78);
+  --stage-card-bg-hover: rgba(255, 255, 255, 0.90);
+  --stage-card-border: rgba(15, 23, 42, 0.14);
+  --stage-card-border-active: rgba(79, 70, 229, 0.56);
+  --stage-card-shadow: 0 12px 28px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --mc-bar-bg: rgba(255, 255, 255, 0.80);
+  --mc-space-bg: rgba(15, 23, 42, 0.06);
+  --mc-space-bg-active: rgba(79, 70, 229, 0.16);
+
+  --cc-card-bg: rgba(255, 255, 255, 0.78);
+  --cc-card-bg-hover: rgba(255, 255, 255, 0.90);
+  --cc-card-border: rgba(15, 23, 42, 0.14);
+  --cc-slider-track: rgba(15, 23, 42, 0.12);
+  --cc-contrast-bg: rgba(255, 255, 255, 0.86);
+  --cc-contrast-active-bg: rgba(5, 150, 105, 0.16);
+  --cc-contrast-active-border: rgba(5, 150, 105, 0.46);
+
+  --eco-macos-bg: rgba(15, 23, 42, 0.10);
+  --eco-macos-fg: #1e293b;
+  --eco-macos-border: rgba(15, 23, 42, 0.24);
+
+  --eco-ios-bg: rgba(2, 132, 199, 0.14);
+  --eco-ios-fg: #0369a1;
+  --eco-ios-border: rgba(2, 132, 199, 0.34);
+
+  --eco-windows-bg: rgba(37, 99, 235, 0.14);
+  --eco-windows-fg: #1d4ed8;
+  --eco-windows-border: rgba(37, 99, 235, 0.34);
+
+  --eco-android-bg: rgba(21, 128, 61, 0.14);
+  --eco-android-fg: #15803d;
+  --eco-android-border: rgba(21, 128, 61, 0.34);
+
+  --eco-linux-bg: rgba(180, 83, 9, 0.14);
+  --eco-linux-fg: #92400e;
+  --eco-linux-border: rgba(180, 83, 9, 0.34);
+
+  --eco-pwa-bg: rgba(126, 34, 206, 0.14);
+  --eco-pwa-fg: #6b21a8;
+  --eco-pwa-border: rgba(126, 34, 206, 0.34);
+}
+
+:root[data-glass-guard="aaa"] {
+  --stage-card-bg: rgba(10, 13, 22, 0.92);
+  --stage-card-border: rgba(255, 255, 255, 0.30);
+  --mc-bar-bg: rgba(10, 12, 20, 0.94);
+  --cc-card-bg: rgba(10, 13, 22, 0.92);
+  --cc-card-border: rgba(255, 255, 255, 0.30);
 }
 
 [data-reduced-motion="true"] * { transition: none !important; animation: none !important; }

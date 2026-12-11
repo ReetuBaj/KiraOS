@@ -150,13 +150,131 @@ static void kcomp_draw_wallpaper(u32 w, u32 h) {
     }
 }
 
-static void kcomp_draw_app_tile(u32 x, u32 y, u32 w, u32 h, u32 icon_id,
-                                const char *title, const char *subtitle) {
+typedef struct {
+    u32 x;
+    u32 y;
+    u32 w;
+    u32 h;
+} kcomp_rect_t;
+
+typedef struct {
+    kcomp_rect_t spotlight;
+    kcomp_rect_t hub;
+    kcomp_rect_t term;
+    kcomp_rect_t cc;
+    kcomp_rect_t gpu;
+    kcomp_rect_t dock;
+    kcomp_rect_t cc_tiles[4];
+} kcomp_layout_t;
+
+#define KCOMP_LAYOUT_GUTTER 14U
+
+static bool kcomp_rects_intersect(kcomp_rect_t a, kcomp_rect_t b) {
+    if (a.w == 0U || a.h == 0U || b.w == 0U || b.h == 0U) return false;
+    return (a.x < b.x + b.w) && (b.x < a.x + a.w) &&
+           (a.y < b.y + b.h) && (b.y < a.y + a.h);
+}
+
+static bool kcomp_rects_separated_by(kcomp_rect_t a, kcomp_rect_t b, u32 min_gap) {
+    bool sep_x = (a.x + a.w + min_gap <= b.x) || (b.x + b.w + min_gap <= a.x);
+    bool sep_y = (a.y + a.h + min_gap <= b.y) || (b.y + b.h + min_gap <= a.y);
+    return sep_x || sep_y;
+}
+
+static void kcomp_compute_layout(u32 W, u32 H, kcomp_layout_t *L) {
+    if (!L) return;
+    memset(L, 0, sizeof(*L));
+    if (W < KCOMP_MIN_W) W = KCOMP_MIN_W;
+    if (H < KCOMP_MIN_H) H = KCOMP_MIN_H;
+
+    const u32 gutter = KCOMP_LAYOUT_GUTTER; /* >= 12 px guaranteed */
+    const u32 margin_x = (W >= 1600U) ? 40U : ((W >= 1200U) ? 32U : 24U);
+
+    /* Floating Dock */
+    u32 ic_sz = 46U, dgap = 14U, dpad = 18U;
+    u32 dw = 8U * ic_sz + 7U * dgap + dpad * 2U;
+    if (dw + 24U > W) dw = W - 24U;
+    L->dock.w = dw;
+    L->dock.h = KCOMP_DOCK_H;
+    L->dock.x = (W - dw) / 2U;
+    L->dock.y = H - KCOMP_DOCK_H - 14U;
+
+    /* Floating Spotlight Bar */
+    u32 sw = (W >= 1400U) ? 620U : ((W >= 1000U) ? 540U : (W - 2U * margin_x));
+    u32 sh = 40U;
+    L->spotlight.x = (W - sw) / 2U;
+    L->spotlight.y = KCOMP_TOPBAR_H + 12U;
+    L->spotlight.w = sw;
+    L->spotlight.h = sh;
+
+    /* Disjoint Workspace Grid between Spotlight and Dock */
+    u32 work_top = L->spotlight.y + L->spotlight.h + gutter;
+    u32 work_bot = L->dock.y - gutter;
+    u32 work_h   = (work_bot > work_top + 64U) ? (work_bot - work_top) : 64U;
+    u32 work_w   = W - 2U * margin_x;
+
+    u32 right_w = (work_w * 36U) / 100U;
+    if (right_w < 348U) right_w = 348U;
+    if (right_w > 460U) right_w = 460U;
+    if (right_w + gutter + 260U > work_w) {
+        right_w = (work_w > gutter + 260U) ? (work_w - gutter - 260U) : (work_w / 2U);
+    }
+    u32 left_w  = work_w - gutter - right_w;
+    u32 left_x  = margin_x;
+    u32 right_x = left_x + left_w + gutter;
+
+    /* Left Column: Universal Hub (top) + KiraTerminal (bottom) */
+    u32 term_h = (work_h * 28U) / 100U;
+    if (term_h < 148U) term_h = 148U;
+    if (term_h > 220U) term_h = 220U;
+    if (term_h + gutter + 160U > work_h) {
+        term_h = (work_h > gutter + 160U) ? (work_h - gutter - 160U) : (work_h / 3U);
+    }
+    u32 hub_h = work_h - gutter - term_h;
+
+    L->hub  = (kcomp_rect_t){ left_x, work_top, left_w, hub_h };
+    L->term = (kcomp_rect_t){ left_x, L->hub.y + L->hub.h + gutter, left_w, term_h };
+
+    /* Right Column: Control Center (top) + GPU Telemetry (bottom) */
+    u32 gpu_h = (work_h * 33U) / 100U;
+    if (gpu_h < 174U) gpu_h = 174U;
+    if (gpu_h > 240U) gpu_h = 240U;
+    if (gpu_h + gutter + 200U > work_h) {
+        gpu_h = (work_h > gutter + 200U) ? (work_h - gutter - 200U) : (work_h / 3U);
+    }
+    u32 cc_h = work_h - gutter - gpu_h;
+
+    L->cc  = (kcomp_rect_t){ right_x, work_top, right_w, cc_h };
+    L->gpu = (kcomp_rect_t){ right_x, L->cc.y + L->cc.h + gutter, right_w, gpu_h };
+
+    /* Control Center 2x2 quick-toggle rects shared by renderer & evdev hit-testing */
+    u32 pad_x = 18U;
+    u32 tgap_x = 12U;
+    u32 tgap_y = 8U;
+    u32 tw = (L->cc.w > (2U * pad_x + tgap_x)) ? ((L->cc.w - 2U * pad_x - tgap_x) / 2U) : 100U;
+    u32 th = 54U;
+    u32 ty0 = L->cc.y + 44U;
+    u32 ty1 = ty0 + th + tgap_y;
+    L->cc_tiles[0] = (kcomp_rect_t){ L->cc.x + pad_x,               ty0, tw, th };
+    L->cc_tiles[1] = (kcomp_rect_t){ L->cc.x + pad_x + tw + tgap_x, ty0, tw, th };
+    L->cc_tiles[2] = (kcomp_rect_t){ L->cc.x + pad_x,               ty1, tw, th };
+    L->cc_tiles[3] = (kcomp_rect_t){ L->cc.x + pad_x + tw + tgap_x, ty1, tw, th };
+}
+
+static void kcomp_draw_springboard_tile(u32 x, u32 y, u32 w, u32 h, u32 icon_id,
+                                        const char *title, const char *subtitle) {
     ksdf_fill_rrect_aa(x, y, w, h, 14U, 0x38121C34U);
     ksdf_draw_rrect_border_aa(x, y, w, h, 14U, 0x30FFFFFFU);
-    kico_draw_app_icon(x + 14U, y + (h - 46U) / 2U, 46U, icon_id);
-    ksdf_draw_text_smooth(x + 72U, y + 18U, title, 0xFFF8FAFCU, 1U);
-    ksdf_draw_text_smooth(x + 72U, y + 38U, subtitle, 0xFF94A3B8U, 1U);
+    u32 ic_sz = (h >= 104U) ? 44U : 36U;
+    u32 ix = (w > ic_sz) ? (x + (w - ic_sz) / 2U) : x;
+    u32 iy = y + 10U;
+    kico_draw_app_icon(ix, iy, ic_sz, icon_id);
+    u32 tw = ksdf_measure_text(title, 1U);
+    u32 tx = (w > tw) ? (x + (w - tw) / 2U) : (x + 6U);
+    ksdf_draw_text_smooth(tx, iy + ic_sz + 4U, title, 0xFFF8FAFCU, 1U);
+    u32 sw = ksdf_measure_text(subtitle, 1U);
+    u32 sx = (w > sw) ? (x + (w - sw) / 2U) : (x + 6U);
+    ksdf_draw_text_smooth(sx, iy + ic_sz + 22U, subtitle, 0xFF94A3B8U, 1U);
 }
 
 static void kcomp_draw_quick_tile(u32 x, u32 y, u32 w, u32 h, u32 glyph_id,
@@ -231,12 +349,12 @@ static bool kcomp_process_evdev(const struct input_event *ev, u32 W, u32 H) {
         }
     } else if (ev->type == EV_KEY && ev->value == 1) {
         if (ev->code == BTN_LEFT) {
-            u32 cx = 638U, cy = 114U, tw = 148U, th = 56U;
-            const u32 tx[4] = { cx + 18U, cx + 18U + tw + 14U, cx + 18U, cx + 18U + tw + 14U };
-            const u32 ty[4] = { cy + 46U, cy + 46U, cy + 112U, cy + 112U };
+            kcomp_layout_t L;
+            kcomp_compute_layout(W, H, &L);
             static const char *names[4] = { "Network", "Bluetooth", "Sandbox", "Game Mode" };
             for (u32 i = 0U; i < 4U; i++) {
-                if (g_cx >= tx[i] && g_cx < tx[i] + tw && g_cy >= ty[i] && g_cy < ty[i] + th) {
+                kcomp_rect_t r = L.cc_tiles[i];
+                if (g_cx >= r.x && g_cx < r.x + r.w && g_cy >= r.y && g_cy < r.y + r.h) {
                     g_cc_on[i] = !g_cc_on[i];
                     snprintf(g_status_override, sizeof(g_status_override),
                              "evdev Click: %s -> %s  |  seccomp-BPF Active",
@@ -384,7 +502,7 @@ static void kcomp_render_frame(u32 W, u32 H) {
     struct tm tm_now;
     localtime_r(&now, &tm_now);
     char clock_buf[48];
-    strftime(clock_buf, sizeof(clock_buf), "%a %b %d   %H:%M", &tm_now);
+    strftime(clock_buf, sizeof(clock_buf), "%a %b %d %H:%M", &tm_now);
 
     char hw_line1[160];
     char hw_line2[160];
@@ -410,131 +528,214 @@ static void kcomp_render_frame(u32 W, u32 H) {
     snprintf(hw_line2, sizeof(hw_line2), "RAM: %llu MB Total / %llu MB Free  |  kira-init PID 1  |  Zero GNOME",
              total_mb, free_mb);
 
+    kcomp_layout_t L;
+    kcomp_compute_layout(W, H, &L);
+
+    /* Keep live notification center updated for Dynamic Island status */
+    kira_notify_center_t nc;
+    kira_notify_init(&nc);
+    char notify_body[KIRA_NOTIFY_BODY_MAX];
+    snprintf(notify_body, sizeof(notify_body),
+             "v0.1.0-alpha %s | %ld CPU | %llu/%llu MB",
+             g_backend_name, cpu_cnt, proc_used_mb, proc_total_mb);
+    (void)kira_notify_post(&nc, "kira-compositor", "KiraOS v0.1.0-alpha", notify_body,
+                           KIRA_NOTIFY_PRIO_NORMAL, 1000ULL, 5000ULL);
+    size_t unread_cnt = kira_notify_unread_count(&nc);
+
     /* 1. Silk-Aurora Wallpaper */
     kcomp_draw_wallpaper(W, H);
 
-    /* 2. Frosted Top Menu Bar */
+    /* 2. macOS-Grade Frosted Top Menu Bar + Centered iOS Dynamic Island Live Pill */
     ksdf_blur_rect(0U, 0U, W, KCOMP_TOPBAR_H, 6U);
     fb_fill_rect(0U, 0U, W, KCOMP_TOPBAR_H, 0x660B1020U);
     fb_fill_rect(0U, KCOMP_TOPBAR_H - 1U, W, 1U, 0x30FFFFFFU);
 
+    /* Left Menu Bar: KiraOS + File  Edit  View */
     kico_draw_app_icon(14U, 6U, 20U, KICO_KIRA_GEM);
     ksdf_draw_text_smooth(42U, 9U, "KiraOS", 0xFFFFFFFFU, 1U);
-    ksdf_draw_text_smooth(110U, 9U, "Apps", 0xFFD8E4F8U, 1U);
-    ksdf_draw_text_smooth(162U, 9U, "Games", 0xFFD8E4F8U, 1U);
-    ksdf_draw_text_smooth(222U, 9U, "KiraAI", 0xFFD8E4F8U, 1U);
+    ksdf_draw_text_smooth(110U, 9U, "File", 0xFFD8E4F8U, 1U);
+    ksdf_draw_text_smooth(154U, 9U, "Edit", 0xFFD8E4F8U, 1U);
+    ksdf_draw_text_smooth(198U, 9U, "View", 0xFFD8E4F8U, 1U);
 
-    u32 cw = ksdf_measure_text(clock_buf, 1U);
-    ksdf_draw_text_smooth((W > cw) ? (W - cw) / 2U : 420U, 9U, clock_buf, 0xFFFFFFFFU, 1U);
+    /* Centered 210x26 px Obsidian Liquid-Glass Dynamic Island Capsule (y=3, r=13) */
+    {
+        const u32 di_w = 210U;
+        const u32 di_h = 26U;
+        const u32 di_x = (W > di_w) ? ((W - di_w) / 2U) : 0U;
+        const u32 di_y = 3U;
+        const u32 di_r = 13U;
+        bool mic_live = g_kcomp_ptt_pill.capture_armed;
+        u32 di_tint   = mic_live ? 0xEC1F090DU : 0xEB050812U;
+        u32 di_border = mic_live ? 0xCCEF4444U : 0x3AFFFFFFU;
+        u32 di_dot    = mic_live ? 0xFFEF4444U : (unread_cnt > 0U ? 0xFF34D399U : 0xFF38BDF8U);
 
-    kico_draw_menubar_glyph(W - 148U, 8U, KGLYPH_SEARCH,  0xFFE2E8F0U);
-    kico_draw_menubar_glyph(W - 120U, 8U, KGLYPH_WIFI,    0xFFFFFFFFU);
-    kico_draw_menubar_glyph(W - 92U,  8U, KGLYPH_BT,      0xFFE2E8F0U);
-    kico_draw_menubar_glyph(W - 64U,  8U, KGLYPH_SLIDERS, 0xFFFFFFFFU);
-    kico_draw_menubar_glyph(W - 34U,  8U, KGLYPH_BATTERY, 0xFF34D399U);
+        ksdf_fill_rrect_glass(di_x, di_y, di_w, di_h, di_r, di_tint, di_border, 6U);
+        ksdf_fill_circle_aa((i32)(di_x + 16U), (i32)(di_y + di_h / 2U), 4, di_dot);
+
+        char di_text[40];
+        if (mic_live) {
+            snprintf(di_text, sizeof(di_text), "MIC LIVE  |  KiraOS");
+        } else {
+            snprintf(di_text, sizeof(di_text), "KiraOS  |  %ldC Active", cpu_cnt);
+        }
+        u32 tw = ksdf_measure_text(di_text, 1U);
+        u32 tx = di_x + 28U;
+        if (di_w > tw + 36U) {
+            tx = di_x + 24U + (di_w - 30U - tw) / 2U;
+        }
+        ksdf_draw_text_smooth(tx, di_y + 5U, di_text, 0xFFF8FAFCU, 1U);
+    }
+
+    /* Right Menu Bar: Status glyphs + Clock */
+    {
+        u32 cw = ksdf_measure_text(clock_buf, 1U);
+        u32 clock_x = (W > cw + 16U) ? (W - cw - 14U) : (W - cw);
+        ksdf_draw_text_smooth(clock_x, 9U, clock_buf, 0xFFFFFFFFU, 1U);
+        if (clock_x > 130U) {
+            u32 gx_end = clock_x - 14U;
+            kico_draw_menubar_glyph(gx_end - 20U, 8U, KGLYPH_BATTERY, 0xFF34D399U);
+            kico_draw_menubar_glyph(gx_end - 46U, 8U, KGLYPH_SLIDERS, 0xFFFFFFFFU);
+            kico_draw_menubar_glyph(gx_end - 72U, 8U, KGLYPH_BT,      0xFFE2E8F0U);
+            kico_draw_menubar_glyph(gx_end - 98U, 8U, KGLYPH_WIFI,    0xFFFFFFFFU);
+        }
+    }
 
     /* 3. Floating Liquid-Glass KiraAI Spotlight Bar */
     {
-        u32 sw = 540U, sh = 44U;
-        u32 sx = (W - sw) / 2U, sy = 48U;
-        ksdf_fill_rrect_shadow(sx, sy, sw, sh, 22U, 10U, 0x44000412U);
-        u32 spot_ink = kcomp_fill_glass_wcag(sx, sy, sw, sh, 22U, 0x7A0E172AU, 0x48FFFFFFU, 8U);
-        kico_draw_menubar_glyph(sx + 18U, sy + 14U, KGLYPH_SEARCH, 0xFF94A3B8U);
-        const char *sp = g_spot_buf[0] ? g_spot_buf : "Search KiraAI or run .exe, .apk, .kira, ELF64...";
-        ksdf_draw_text_smooth(sx + 44U, sy + 14U, sp, spot_ink, 1U);
-        kico_draw_app_icon(sx + sw - 36U, sy + 8U, 28U, KICO_KIRAAI);
-
-        kira_notify_center_t nc;
-        kira_notify_init(&nc);
-        char notify_body[KIRA_NOTIFY_BODY_MAX];
-        snprintf(notify_body, sizeof(notify_body),
-                 "v0.1.0-alpha %s | %ld CPU | %llu/%llu MB",
-                 g_backend_name, cpu_cnt, proc_used_mb, proc_total_mb);
-        (void)kira_notify_post(&nc, "kira-compositor", "KiraOS v0.1.0-alpha", notify_body,
-                               KIRA_NOTIFY_PRIO_NORMAL, 1000ULL, 5000ULL);
-        char badge[48];
-        snprintf(badge, sizeof(badge), "A:%zu %s %ldC",
-                 kira_notify_unread_count(&nc), g_backend_name, cpu_cnt);
-        u32 tx = sx + sw + 16U, ty = sy + 2U, tw = 188U, th = 40U;
-        ksdf_fill_rrect_shadow(tx, ty, tw, th, 16U, 8U, 0x44000412U);
-        u32 badge_ink = 0xFFE2E8F0U;
-        u32 badge_tint = kcomp_gg_eval(tx, ty, tw, th, 0x820D1A2DU, &badge_ink);
-        ksdf_fill_rrect_glass(tx, ty, tw, th, 16U, badge_tint, 0x4834D399U, 8U);
-        ksdf_fill_circle_aa((i32)(tx + 16U), (i32)(ty + 20U), 5, 0xFF34D399U);
-        ksdf_draw_text_smooth(tx + 28U, ty + 13U, badge, badge_ink, 1U);
+        u32 sx = L.spotlight.x, sy = L.spotlight.y, sw = L.spotlight.w, sh = L.spotlight.h;
+        ksdf_fill_rrect_shadow(sx, sy, sw, sh, 20U, 10U, 0x44000412U);
+        u32 spot_ink = kcomp_fill_glass_wcag(sx, sy, sw, sh, 20U, 0x7A0E172AU, 0x48FFFFFFU, 8U);
+        kico_draw_menubar_glyph(sx + 18U, sy + 12U, KGLYPH_SEARCH, 0xFF94A3B8U);
+        const char *sp = g_spot_buf[0] ? g_spot_buf : "Search KiraAI or run .app, .ipa, .exe, .apk, ELF64...";
+        ksdf_draw_text_smooth(sx + 44U, sy + 12U, sp, spot_ink, 1U);
+        kico_draw_app_icon(sx + sw - 36U, sy + 6U, 28U, KICO_KIRAAI);
     }
 
-    /* 4. Left Flagship Window: 100% Honest KiraOS Universal Hub */
+    /* 4. Top-Left Flagship Window: 6-Ecosystem SpringBoard Universal Hub */
     {
-        u32 wx = 40U, wy = 114U, ww = 574U, wh = 532U;
+        u32 wx = L.hub.x, wy = L.hub.y, ww = L.hub.w, wh = L.hub.h;
         ksdf_fill_rrect_shadow(wx, wy, ww, wh, 18U, 14U, 0x52000412U);
         u32 hub_ink = kcomp_fill_glass_wcag(wx, wy, ww, wh, 18U, 0x8A0D1426U, 0x44FFFFFFU, 10U);
 
-        fb_fill_rect(wx + 16U, wy + 40U, ww - 32U, 1U, 0x22FFFFFFU);
-        ksdf_fill_circle_aa((i32)(wx + 22U), (i32)(wy + 20U), 6, 0xFFFF5F57U);
-        ksdf_fill_circle_aa((i32)(wx + 42U), (i32)(wy + 20U), 6, 0xFFFEBC2EU);
-        ksdf_fill_circle_aa((i32)(wx + 62U), (i32)(wy + 20U), 6, 0xFF28C840U);
+        fb_fill_rect(wx + 16U, wy + 38U, ww - 32U, 1U, 0x22FFFFFFU);
+        ksdf_fill_circle_aa((i32)(wx + 22U), (i32)(wy + 19U), 6, 0xFFFF5F57U);
+        ksdf_fill_circle_aa((i32)(wx + 42U), (i32)(wy + 19U), 6, 0xFFFEBC2EU);
+        ksdf_fill_circle_aa((i32)(wx + 62U), (i32)(wy + 19U), 6, 0xFF28C840U);
 
         const char *wt = "KiraOS Universal Hub";
         u32 tw = ksdf_measure_text(wt, 1U);
-        ksdf_draw_text_smooth(wx + ((ww > tw) ? (ww - tw) / 2U : 0U), wy + 13U, wt, hub_ink, 1U);
+        ksdf_draw_text_smooth(wx + ((ww > tw) ? (ww - tw) / 2U : 0U), wy + 12U, wt, hub_ink, 1U);
 
-        ksdf_draw_text_smooth(wx + 24U, wy + 54U, "Hardened Linux Kernel  +  100% Custom KiraOS Userland", 0xFF38BDF8U, 1U);
-        ksdf_draw_text_smooth(wx + 24U, wy + 74U, "Windows (Proton)   Android (Waydroid)   Linux   PWAs   .kira", 0xFF94A3B8U, 1U);
+        ksdf_draw_text_smooth(wx + 20U, wy + 46U, "6-Ecosystem Native Runtime  +  100% Custom KiraOS Userland", 0xFF38BDF8U, 1U);
+        ksdf_draw_text_smooth(wx + 20U, wy + 64U, "macOS   iOS   Windows   Android   Linux   PWA", 0xFF94A3B8U, 1U);
 
-        u32 cw0 = 256U, ch0 = 76U, gx = 14U, gy = 14U;
-        u32 bx = wx + 24U, by = wy + 106U;
-        kcomp_draw_app_tile(bx,            by,                cw0, ch0, KICO_GAMES,    "Gaming Runtime",  "Vulkan / Proton / DXVK");
-        kcomp_draw_app_tile(bx + cw0 + gx, by,                cw0, ch0, KICO_APPSTORE, "kira-run Hub",    ".exe .apk .kira ELF64");
-        kcomp_draw_app_tile(bx,            by + ch0 + gy,     cw0, ch0, KICO_KIRAAI,   "KiraAI Local",    "GGUF v3 + KiraMCP v2");
-        kcomp_draw_app_tile(bx + cw0 + gx, by + ch0 + gy,     cw0, ch0, KICO_FILES,    "Immutable Store", "kira-pkg + Seccomp");
-        kcomp_draw_app_tile(bx,            by + 2*(ch0 + gy), cw0, ch0, KICO_BROWSER,  "Kira Web",        "ChromeOS PWA Runtime");
-        kcomp_draw_app_tile(bx + cw0 + gx, by + 2*(ch0 + gy), cw0, ch0, KICO_TERMINAL, "kira-init PID 1", "Zero systemd / GNOME");
+        /* Bottom REAL Live System Telemetry Footer (unclipped) */
+        u32 fh = 46U;
+        u32 fy = wy + wh - fh - 12U;
 
-        /* Bottom REAL Live System Telemetry Bar (from uname + sysinfo) */
-        u32 fy = wy + wh - 66U;
-        ksdf_fill_rrect_aa(wx + 24U, fy, ww - 48U, 46U, 12U, 0x440A1020U);
-        ksdf_draw_rrect_border_aa(wx + 24U, fy, ww - 48U, 46U, 12U, 0x26FFFFFFU);
-        ksdf_draw_text_smooth(wx + 40U, fy + 8U,  hw_line1, 0xFFE2E8F0U, 1U);
-        ksdf_draw_text_smooth(wx + 40U, fy + 26U, g_status_override[0] ? g_status_override : hw_line2, 0xFF34D399U, 1U);
+        /* 3x2 SpringBoard Grid for all 6 Ecosystems */
+        u32 grid_x = wx + 20U;
+        u32 grid_w = (ww > 40U) ? (ww - 40U) : ww;
+        u32 grid_y = wy + 86U;
+        u32 avail_h = (fy > grid_y + 12U) ? (fy - grid_y - 12U) : 160U;
+        u32 gx = 12U, gy = 12U;
+        u32 tile_w = (grid_w > 2U * gx) ? ((grid_w - 2U * gx) / 3U) : 120U;
+        u32 tile_h = (avail_h > gy) ? ((avail_h - gy) / 2U) : 84U;
+        if (tile_h > 132U) tile_h = 132U;
+        u32 total_grid_h = 2U * tile_h + gy;
+        if (avail_h > total_grid_h) {
+            grid_y += (avail_h - total_grid_h) / 2U;
+        }
+
+        static const struct {
+            u32 icon;
+            const char *title;
+            const char *sub;
+        } eco_tiles[6] = {
+            { KICO_SYSTEM,   "macOS",   "Mach-O / Metal"   },
+            { KICO_APPSTORE, "iOS",     "UIKit / SwiftUI"  },
+            { KICO_GAMES,    "Windows", "PE / DX12 Proton" },
+            { KICO_KIRAAI,   "Android", "APK / Waydroid"   },
+            { KICO_TERMINAL, "Linux",   "ELF64 / Vulkan"   },
+            { KICO_BROWSER,  "PWA",     "Web / .kira App"  }
+        };
+        for (u32 i = 0U; i < 6U; i++) {
+            u32 col = i % 3U;
+            u32 row = i / 3U;
+            kcomp_draw_springboard_tile(grid_x + col * (tile_w + gx),
+                                        grid_y + row * (tile_h + gy),
+                                        tile_w, tile_h,
+                                        eco_tiles[i].icon,
+                                        eco_tiles[i].title,
+                                        eco_tiles[i].sub);
+        }
+
+        ksdf_fill_rrect_aa(wx + 20U, fy, ww - 40U, fh, 12U, 0x440A1020U);
+        ksdf_draw_rrect_border_aa(wx + 20U, fy, ww - 40U, fh, 12U, 0x26FFFFFFU);
+        ksdf_draw_text_smooth(wx + 32U, fy + 8U,  hw_line1, 0xFFE2E8F0U, 1U);
+        ksdf_draw_text_smooth(wx + 32U, fy + 26U, g_status_override[0] ? g_status_override : hw_line2, 0xFF34D399U, 1U);
     }
 
-    /* 5. Top-Right Control Center */
+    /* 5. Top-Right Control Center (with GlassGuard Contrast row) */
     {
-        u32 cx = 638U, cy = 114U, cw0 = 346U, ch0 = 334U;
+        u32 cx = L.cc.x, cy = L.cc.y, cw0 = L.cc.w, ch0 = L.cc.h;
         ksdf_fill_rrect_shadow(cx, cy, cw0, ch0, 18U, 14U, 0x52000412U);
         u32 cc_ink = kcomp_fill_glass_wcag(cx, cy, cw0, ch0, 18U, 0x8A0D1426U, 0x44FFFFFFU, 10U);
-        ksdf_draw_text_smooth(cx + 20U, cy + 16U, "Control Center", cc_ink, 1U);
+        ksdf_draw_text_smooth(cx + 20U, cy + 14U, "Control Center", cc_ink, 1U);
 
-        u32 tw = 148U, th = 56U;
-        kcomp_draw_quick_tile(cx + 18U,            cy + 46U,  tw, th, KGLYPH_WIFI,    0xFF0284C7U, "Network",   "Linux Stack");
-        kcomp_draw_quick_tile(cx + 18U + tw + 14U, cy + 46U,  tw, th, KGLYPH_BT,      0xFF4F46E5U, "Bluetooth", "BlueZ / LE");
-        kcomp_draw_quick_tile(cx + 18U,            cy + 112U, tw, th, KGLYPH_SLIDERS, 0xFF7C3AEDU, "Sandbox",   "Immutable");
-        kcomp_draw_quick_tile(cx + 18U + tw + 14U, cy + 112U, tw, th, KGLYPH_SUN, g_cc_on[3] ? 0xFF059669U : 0xFF475569U, "Game Mode", g_cc_on[3] ? "Vulkan Ready" : "Standard");
+        kcomp_draw_quick_tile(L.cc_tiles[0].x, L.cc_tiles[0].y, L.cc_tiles[0].w, L.cc_tiles[0].h,
+                              KGLYPH_WIFI,    g_cc_on[0] ? 0xFF0284C7U : 0xFF475569U, "Network",   g_cc_on[0] ? "Linux Stack" : "Offline");
+        kcomp_draw_quick_tile(L.cc_tiles[1].x, L.cc_tiles[1].y, L.cc_tiles[1].w, L.cc_tiles[1].h,
+                              KGLYPH_BT,      g_cc_on[1] ? 0xFF4F46E5U : 0xFF475569U, "Bluetooth", g_cc_on[1] ? "BlueZ / LE"  : "Off");
+        kcomp_draw_quick_tile(L.cc_tiles[2].x, L.cc_tiles[2].y, L.cc_tiles[2].w, L.cc_tiles[2].h,
+                              KGLYPH_SLIDERS, g_cc_on[2] ? 0xFF7C3AEDU : 0xFF475569U, "Sandbox",   g_cc_on[2] ? "Immutable"   : "Relaxed");
+        kcomp_draw_quick_tile(L.cc_tiles[3].x, L.cc_tiles[3].y, L.cc_tiles[3].w, L.cc_tiles[3].h,
+                              KGLYPH_SUN,     g_cc_on[3] ? 0xFF059669U : 0xFF475569U, "Game Mode", g_cc_on[3] ? "Vulkan Ready" : "Standard");
 
-        ksdf_fill_rrect_aa(cx + 18U, cy + 180U, cw0 - 36U, 62U, 14U, 0x44101A30U);
-        ksdf_draw_rrect_border_aa(cx + 18U, cy + 180U, cw0 - 36U, 62U, 14U, 0x28FFFFFFU);
-        ksdf_draw_text_smooth(cx + 32U, cy + 190U, "Display (DRM/KMS)", 0xFFE2E8F0U, 1U);
-        kico_draw_menubar_glyph(cx + 30U, cy + 214U, KGLYPH_SUN, 0xFFF8FAFCU);
-        kico_draw_slider(cx + 56U, cy + 214U, cw0 - 92U, 16U, 82U, 0xFFF8FAFCU);
+        u32 disp_y = L.cc_tiles[2].y + L.cc_tiles[2].h + 10U;
+        u32 slider_h = 52U;
+        ksdf_fill_rrect_aa(cx + 18U, disp_y, cw0 - 36U, slider_h, 14U, 0x44101A30U);
+        ksdf_draw_rrect_border_aa(cx + 18U, disp_y, cw0 - 36U, slider_h, 14U, 0x28FFFFFFU);
+        ksdf_draw_text_smooth(cx + 32U, disp_y + 8U, "Display (DRM/KMS)", 0xFFE2E8F0U, 1U);
+        kico_draw_menubar_glyph(cx + 30U, disp_y + 28U, KGLYPH_SUN, 0xFFF8FAFCU);
+        kico_draw_slider(cx + 56U, disp_y + 28U, cw0 - 92U, 16U, 82U, 0xFFF8FAFCU);
 
-        ksdf_fill_rrect_aa(cx + 18U, cy + 254U, cw0 - 36U, 62U, 14U, 0x44101A30U);
-        ksdf_draw_rrect_border_aa(cx + 18U, cy + 254U, cw0 - 36U, 62U, 14U, 0x28FFFFFFU);
-        ksdf_draw_text_smooth(cx + 32U, cy + 264U, "Audio (PipeWire)", 0xFFE2E8F0U, 1U);
-        kico_draw_menubar_glyph(cx + 30U, cy + 288U, KGLYPH_SPEAKER, 0xFF38BDF8U);
-        kico_draw_slider(cx + 56U, cy + 288U, cw0 - 92U, 16U, 68U, 0xFF38BDF8U);
+        u32 aud_y = disp_y + slider_h + 8U;
+        ksdf_fill_rrect_aa(cx + 18U, aud_y, cw0 - 36U, slider_h, 14U, 0x44101A30U);
+        ksdf_draw_rrect_border_aa(cx + 18U, aud_y, cw0 - 36U, slider_h, 14U, 0x28FFFFFFU);
+        ksdf_draw_text_smooth(cx + 32U, aud_y + 8U, "Audio (PipeWire)", 0xFFE2E8F0U, 1U);
+        kico_draw_menubar_glyph(cx + 30U, aud_y + 28U, KGLYPH_SPEAKER, 0xFF38BDF8U);
+        kico_draw_slider(cx + 56U, aud_y + 28U, cw0 - 92U, 16U, 68U, 0xFF38BDF8U);
+
+        /* Human-readable GlassGuard Contrast pill/row inside Control Center */
+        u32 gg_y = aud_y + slider_h + 8U;
+        u32 gg_h = 38U;
+        if (gg_y + gg_h + 6U <= cy + ch0) {
+            bool gg_high  = ((g_kcomp_glass_guard.flags & KIRA_GG_FLAG_HIGH_CONTRAST) != 0U);
+            bool gg_boost = ((g_kcomp_glass_guard.flags & KIRA_GG_FLAG_SCRIM_BOOSTED) != 0U);
+            const char *gg_label = gg_high ? "Contrast: High AAA" : "Contrast: Auto AA";
+            const char *gg_state = gg_high ? "AAA" : (gg_boost ? "Boosted" : "Active");
+            u32 gg_col = gg_high ? 0xFF38BDF8U : (gg_boost ? 0xFFFBBF24U : 0xFF34D399U);
+
+            ksdf_fill_rrect_aa(cx + 18U, gg_y, cw0 - 36U, gg_h, 14U, 0x44101A30U);
+            ksdf_draw_rrect_border_aa(cx + 18U, gg_y, cw0 - 36U, gg_h, 14U, 0x28FFFFFFU);
+            ksdf_fill_circle_aa((i32)(cx + 34U), (i32)(gg_y + gg_h / 2U), 5, gg_col);
+            ksdf_draw_text_smooth(cx + 48U, gg_y + 11U, gg_label, 0xFFF8FAFCU, 1U);
+            u32 st_w = ksdf_measure_text(gg_state, 1U);
+            ksdf_draw_text_smooth(cx + cw0 - 32U - st_w, gg_y + 11U, gg_state, gg_col, 1U);
+        }
     }
 
-    /* 6. Bottom-Right GPU & Runtime Widget */
+    /* 6. Bottom-Right GPU Telemetry Widget (strictly disjoint from KiraTerminal) */
     {
-        u32 mx = 638U, my = 468U, mw = 346U, mh = 178U;
+        u32 mx = L.gpu.x, my = L.gpu.y, mw = L.gpu.w, mh = L.gpu.h;
         ksdf_fill_rrect_shadow(mx, my, mw, mh, 18U, 14U, 0x52000412U);
         u32 gpu_ink = kcomp_fill_glass_wcag(mx, my, mw, mh, 18U, 0x8A0D1426U, 0x44FFFFFFU, 10U);
 
-        kico_draw_app_icon(mx + 20U, my + 24U, 64U, KICO_GAMES);
-        ksdf_draw_text_smooth(mx + 100U, my + 32U, "Hardware GPU Ready", gpu_ink, 1U);
-        ksdf_draw_text_smooth(mx + 100U, my + 52U, "AMD / NVIDIA / Intel", 0xFF94A3B8U, 1U);
-        ksdf_draw_text_smooth(mx + 100U, my + 72U, "Mesa Vulkan + Proton", 0xFF34D399U, 1U);
+        kico_draw_app_icon(mx + 20U, my + 16U, 56U, KICO_GAMES);
+        ksdf_draw_text_smooth(mx + 90U, my + 18U, "Hardware GPU Ready", gpu_ink, 1U);
+        ksdf_draw_text_smooth(mx + 90U, my + 36U, "AMD / NVIDIA / Intel", 0xFF94A3B8U, 1U);
+        ksdf_draw_text_smooth(mx + 90U, my + 54U, "Mesa Vulkan + Proton", 0xFF34D399U, 1U);
         {
             const fb_info_t *fbi = fb_get_info();
             float mem_pct = 0.0f;
@@ -570,17 +771,20 @@ static void kcomp_render_frame(u32 W, u32 H) {
             kira_chart_sparkline_style_default(&st);
             st.line_thickness = 2U;
             st.grid_lines = 2U;
-            kira_chart_rect_t r = { (int32_t)(mx + 20U), (int32_t)(my + 98U), (int32_t)(mw - 40U), 52 };
+            u32 spark_y = my + 82U;
+            u32 spark_h = (mh > 114U) ? (mh - 114U) : 48U;
+            if (spark_h > 96U) spark_h = 96U;
+            kira_chart_rect_t r = { (int32_t)(mx + 20U), (int32_t)spark_y, (int32_t)(mw - 40U), (int32_t)spark_h };
             if (fbi && fbi->pixels) {
                 (void)kira_chart_draw_sparkline(fbi->pixels, fbi->width, fbi->height, fbi->width, r, &g_spark_series, &st);
             }
         }
-        ksdf_draw_text_smooth(mx + 20U, my + 156U, "Live kira_chart Sparkline  |  Zero X11", 0xFF94A3B8U, 1U);
+        ksdf_draw_text_smooth(mx + 20U, my + mh - 24U, "Live kira_chart Sparkline  |  Zero X11", 0xFF94A3B8U, 1U);
     }
 
-    /* 6b. Floating Live KiraTerminal Window (Cached POSIX PTY /bin/sh Output) */
+    /* 6b. Bottom-Left Live KiraTerminal Window (strictly disjoint from Universal Hub & GPU) */
     {
-        u32 tx = 312U, ty = 486U, tw = 400U, th = 160U;
+        u32 tx = L.term.x, ty = L.term.y, tw = L.term.w, th = L.term.h;
         ksdf_fill_rrect_shadow(tx, ty, tw, th, 16U, 14U, 0x66000412U);
         u32 term_ink = 0xFFF8FAFCU;
         u32 term_tint = kcomp_gg_eval(tx, ty, tw, th, 0xCC070D19U, &term_ink);
@@ -589,16 +793,17 @@ static void kcomp_render_frame(u32 W, u32 H) {
         ksdf_fill_circle_aa((i32)(tx + 18U), (i32)(ty + 16U), 5, 0xFFFF5F57U);
         ksdf_fill_circle_aa((i32)(tx + 34U), (i32)(ty + 16U), 5, 0xFFFEBC2EU);
         ksdf_fill_circle_aa((i32)(tx + 50U), (i32)(ty + 16U), 5, 0xFF28C840U);
-        ksdf_draw_text_smooth(tx + 96U, ty + 10U, "KiraTerminal (Live PTY)", term_ink, 1U);
+        ksdf_draw_text_smooth(tx + 80U, ty + 10U, "KiraTerminal (Live PTY)", term_ink, 1U);
 
         kcomp_capture_term_once();
-        u32 row_y = ty + 42U;
+        u32 row_y = ty + 40U;
         for (size_t i = 0; i < g_term_nlines; i++) {
+            if (row_y + 18U > ty + th) break;
             const char *ln = g_term_lines[i];
             if (ln[0]) {
                 u32 col = (ln[0] == '$') ? 0xFF38BDF8U : 0xFF34D399U;
                 ksdf_draw_text_smooth(tx + 16U, row_y, ln, col, 1U);
-                row_y += 22U;
+                row_y += 20U;
             }
         }
     }
@@ -611,9 +816,9 @@ static void kcomp_render_frame(u32 W, u32 H) {
         };
         bool running[8] = { true, false, false, true, true, true, false, false };
         u32 ic_sz = 46U, gap = 14U, pad = 18U;
-        u32 dw = 8U * ic_sz + 7U * gap + pad * 2U;
-        u32 dx = (W - dw) / 2U;
-        u32 dy = H - KCOMP_DOCK_H - 14U;
+        u32 dw = L.dock.w;
+        u32 dx = L.dock.x;
+        u32 dy = L.dock.y;
 
         ksdf_fill_rrect_shadow(dx, dy, dw, KCOMP_DOCK_H, 22U, 12U, 0x55000412U);
         (void)kcomp_fill_glass_wcag(dx, dy, dw, KCOMP_DOCK_H, 22U, 0x7A0F172AU, 0x52FFFFFFU, 10U);
@@ -626,20 +831,6 @@ static void kcomp_render_frame(u32 W, u32 H) {
             }
             ix += ic_sz + gap;
         }
-    }
-
-    /* 7b. RFC-W31-T2 Q7: Zero-allocation top-bar Kira-GlassGuard status indicator */
-    if (W >= 240U) {
-        const char *gg_tag = "GG:AA";
-        u32 gg_col = 0xFF34D399U;
-        if ((g_kcomp_glass_guard.flags & KIRA_GG_FLAG_SCRIM_BOOSTED) != 0U) {
-            gg_tag = "GG:BST";
-            gg_col = 0xFFFBBF24U;
-        } else if ((g_kcomp_glass_guard.flags & KIRA_GG_FLAG_HIGH_CONTRAST) != 0U) {
-            gg_tag = "GG:AAA";
-            gg_col = 0xFF38BDF8U;
-        }
-        ksdf_draw_text_smooth(W - 216U, 9U, gg_tag, gg_col, 1U);
     }
 
     /* 8. Anti-Aliased Cursor */
@@ -925,6 +1116,38 @@ int main(int argc, char **argv) {
             }
             printf("[kira-compositor] RFC-W31-T2 selftest PASS (glass_guard=ok, flags=0x%x, ink=0x%08x)\n",
                    (unsigned)gg.flags, (unsigned)ink);
+        }
+        /* Deterministic Disjoint Workspace Layout Solver assertion (1024x768, 1280x720, 1920x1080) */
+        {
+            static const struct { u32 w; u32 h; } modes[3] = {
+                { 1024U, 768U },
+                { 1280U, 720U },
+                { 1920U, 1080U }
+            };
+            for (size_t m = 0; m < 3U; m++) {
+                kcomp_layout_t L;
+                kcomp_compute_layout(modes[m].w, modes[m].h, &L);
+                kcomp_rect_t panels[4] = { L.hub, L.term, L.cc, L.gpu };
+                for (size_t i = 0; i < 4U; i++) {
+                    if (panels[i].w == 0U || panels[i].h == 0U ||
+                        panels[i].x + panels[i].w > modes[m].w ||
+                        panels[i].y < KCOMP_TOPBAR_H ||
+                        panels[i].y + panels[i].h + 12U > L.dock.y) {
+                        fprintf(stderr, "[kira-compositor] Layout bounds FAIL at %ux%u (panel %zu)\n",
+                                modes[m].w, modes[m].h, i);
+                        return 1;
+                    }
+                    for (size_t j = i + 1U; j < 4U; j++) {
+                        if (kcomp_rects_intersect(panels[i], panels[j]) ||
+                            !kcomp_rects_separated_by(panels[i], panels[j], 12U)) {
+                            fprintf(stderr, "[kira-compositor] Layout overlap FAIL at %ux%u (panels %zu & %zu)\n",
+                                    modes[m].w, modes[m].h, i, j);
+                            return 1;
+                        }
+                    }
+                }
+            }
+            printf("[kira-compositor] Layout Disjoint Solver selftest PASS (1024x768=ok, 1280x720=ok, 1920x1080=ok, gutter>=12px)\n");
         }
         return 0;
     }

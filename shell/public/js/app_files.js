@@ -6,6 +6,74 @@
 
 const STYLE_ID = 'kira-files-app-styles';
 
+const FINDER_QUICK_ROOTS = [
+  {
+    id: 'home',
+    label: 'Home',
+    path: '',
+    icon: 'home',
+    badge: '~',
+    title: 'Home — KiraOS Workspace Root',
+    fallbackEntries: null,
+  },
+  {
+    id: 'applications-6os',
+    label: 'Applications (6-OS)',
+    path: 'build',
+    icon: 'apps6os',
+    badge: '6-OS',
+    title: 'Applications (6-OS) — Native ELF, PE, Mach-O, IPA, APK & PWA runtimes',
+    fallbackEntries: [
+      { name: 'kira-run', path: 'build/kira-run', isDir: false, size: 294400 },
+      { name: 'kira-ctl', path: 'build/kira-ctl', isDir: false, size: 248616 },
+      { name: 'kira-pkg', path: 'build/kira-pkg', isDir: false, size: 205272 },
+      { name: 'kira-compositor', path: 'build/kira-compositor', isDir: false, size: 225704 },
+      { name: 'kira-ai', path: 'build/kira-ai', isDir: false, size: 289232 },
+    ],
+  },
+  {
+    id: 'apple-bundles',
+    label: 'macOS / iOS Bundles',
+    path: 'bundles/apple',
+    icon: 'appleBundles',
+    badge: 'Apple',
+    title: 'macOS / iOS Bundles — .app, .ipa, Mach-O & Framework bundles',
+    fallbackEntries: [
+      { name: 'KiraFinder.app', path: 'bundles/apple/KiraFinder.app', isDir: false, size: 4218880 },
+      { name: 'KiraNotes.ipa', path: 'bundles/apple/KiraNotes.ipa', isDir: false, size: 1843200 },
+      { name: 'libKiraMetal.dylib', path: 'bundles/apple/libKiraMetal.dylib', isDir: false, size: 614400 },
+      { name: 'KiraDarwinBridge.framework', path: 'bundles/apple/KiraDarwinBridge.framework', isDir: false, size: 942080 },
+    ],
+  },
+  {
+    id: 'immutable-store',
+    label: 'Immutable Store',
+    path: 'store/immutable',
+    icon: 'immutableStore',
+    badge: 'RO',
+    title: 'Immutable Store — Content-addressed, signed KiraOS packages',
+    fallbackEntries: [
+      { name: 'manifest.json', path: 'store/immutable/manifest.json', isDir: false, size: 4096 },
+      { name: 'kira-base-0.1.0.pkg', path: 'store/immutable/kira-base-0.1.0.pkg', isDir: false, size: 14680064 },
+      { name: 'kira-darwin-abi-0.1.0.pkg', path: 'store/immutable/kira-darwin-abi-0.1.0.pkg', isDir: false, size: 8388608 },
+    ],
+  },
+  {
+    id: 'capsules',
+    label: 'Capsules',
+    path: 'capsules',
+    icon: 'capsules',
+    badge: 'CAP',
+    title: 'Capsules — Sandboxed Landlock/seccomp portable app capsules',
+    fallbackEntries: [
+      { name: 'studio-workspace.cap', path: 'capsules/studio-workspace.cap', isDir: false, size: 2097152 },
+      { name: 'ios-sandbox-runtime.cap', path: 'capsules/ios-sandbox-runtime.cap', isDir: false, size: 5242880 },
+    ],
+  },
+];
+
+const FINDER_ROOT_BY_PATH = new Map(FINDER_QUICK_ROOTS.map((r) => [r.path, r]));
+
 const SIDEBAR_LOCATIONS = [
   { label: 'Workspace Root', path: '', icon: 'workspace' },
   { label: 'build', path: 'build', icon: 'folder' },
@@ -27,6 +95,7 @@ const QUICK_JUMP_CHIPS = [
 
 const BINARY_EXTENSIONS = new Set([
   'exe', 'dll', 'apk', 'elf', 'so', 'bin', 'o', 'out', 'dylib',
+  'app', 'ipa', 'macho', 'framework', 'dmg', 'pkg', 'cap',
 ]);
 
 const CODE_EXTENSIONS = new Set([
@@ -74,31 +143,79 @@ function injectStyles() {
       box-sizing: border-box;
     }
 
-    /* Translucent Left Sidebar */
+    /* Translucent Left Sidebar (macOS Finder Vibrancy) */
     .kf-sidebar {
-      width: 190px;
-      min-width: 164px;
-      max-width: 220px;
+      width: 212px;
+      min-width: 176px;
+      max-width: 240px;
       min-height: 0;
       display: flex;
       flex-direction: column;
       padding: 10px 8px 8px;
-      background: var(--kira-sidebar-bg, rgba(22, 28, 40, 0.62));
-      backdrop-filter: blur(22px) saturate(140%);
-      -webkit-backdrop-filter: blur(22px) saturate(140%);
-      border-right: 1px solid var(--kira-border, rgba(255, 255, 255, 0.08));
+      background: var(--kira-sidebar-bg, linear-gradient(180deg, rgba(24, 31, 45, 0.72) 0%, rgba(17, 22, 34, 0.78) 100%));
+      backdrop-filter: blur(26px) saturate(175%);
+      -webkit-backdrop-filter: blur(26px) saturate(175%);
+      border-right: 1px solid var(--kira-border, rgba(255, 255, 255, 0.10));
+      box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04);
       flex-shrink: 0;
       overflow: hidden;
     }
 
+    .kf-sidebar-scroll {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: thin;
+      gap: 2px;
+    }
+
     .kf-sidebar-heading {
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 600;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.07em;
       text-transform: uppercase;
-      color: var(--kira-muted, rgba(203, 213, 225, 0.56));
-      padding: 2px 8px 6px;
+      color: var(--kira-muted, rgba(203, 213, 225, 0.54));
+      padding: 4px 8px 5px;
       flex-shrink: 0;
+    }
+
+    .kf-sidebar-divider {
+      height: 1px;
+      margin: 7px 8px 5px;
+      background: rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+
+    .kf-sidebar-list-compact {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .kf-sidebar-pill {
+      margin-left: auto;
+      padding: 1px 5px;
+      border-radius: 999px;
+      font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      font-size: 9.5px;
+      font-weight: 600;
+      color: rgba(148, 163, 184, 0.85);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+
+    .kf-sidebar-item.is-active .kf-sidebar-pill {
+      color: #dbeafe;
+      background: rgba(59, 130, 246, 0.28);
+      border-color: rgba(147, 197, 253, 0.42);
     }
 
     .kf-sidebar-list {
@@ -249,14 +366,39 @@ function injectStyles() {
       min-width: 0;
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       overflow-x: auto;
       white-space: nowrap;
-      padding: 3px 8px;
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 3px 9px;
+      border-radius: 9px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.035) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
       scrollbar-width: none;
+    }
+
+    .kf-crumb-root-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      margin-right: 3px;
+      flex-shrink: 0;
+      opacity: 0.92;
+    }
+
+    .kf-virtual-pill {
+      margin-left: auto;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: #bae6fd;
+      background: rgba(14, 165, 233, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      flex-shrink: 0;
     }
 
     .kf-breadcrumbs::-webkit-scrollbar {
@@ -914,9 +1056,20 @@ function classifyEntry(name, isDir) {
   }
 
   if (BINARY_EXTENSIONS.has(ext)) {
+    const binLabelMap = {
+      app: 'macOS App Bundle',
+      ipa: 'iOS App Package',
+      macho: 'Mach-O Binary',
+      dylib: 'Mach-O Dylib',
+      framework: 'Apple Framework',
+      dmg: 'Disk Image',
+      pkg: 'Immutable Package',
+      cap: 'KiraOS Capsule',
+      apk: 'Android Package',
+    };
     return {
       category: 'binary',
-      label: `${ext.toUpperCase()} Binary`,
+      label: binLabelMap[ext] || `${ext.toUpperCase()} Binary`,
       badgeTone: 'script',
     };
   }
@@ -930,6 +1083,32 @@ function classifyEntry(name, isDir) {
 
 function getSvgIcon(type) {
   switch (type) {
+    case 'home':
+      return `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+        <path d="M3.5 9.2 10 3.75l6.5 5.45V16a1.25 1.25 0 0 1-1.25 1.25h-3.5v-4.5h-3.5v4.5h-3.5A1.25 1.25 0 0 1 3.5 16V9.2Z" stroke="#60a5fa" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>`;
+    case 'apps6os':
+      return `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+        <rect x="3" y="3" width="6" height="6" rx="1.6" stroke="#38bdf8" stroke-width="1.5"/>
+        <rect x="11" y="3" width="6" height="6" rx="1.6" stroke="#a78bfa" stroke-width="1.5"/>
+        <rect x="3" y="11" width="6" height="6" rx="1.6" stroke="#34d399" stroke-width="1.5"/>
+        <rect x="11" y="11" width="6" height="6" rx="1.6" stroke="#fbbf24" stroke-width="1.5"/>
+      </svg>`;
+    case 'appleBundles':
+      return `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+        <rect x="3.25" y="3.25" width="13.5" height="13.5" rx="3.4" fill="rgba(167, 139, 250, 0.14)" stroke="#c4b5fd" stroke-width="1.5"/>
+        <path d="M7 13 10 6.5 13 13M8.1 10.8h3.8" stroke="#e9d5ff" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    case 'immutableStore':
+      return `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+        <path d="M10 2.75 16.25 5.5v4.6c0 3.7-2.62 6.5-6.25 7.4-3.63-.9-6.25-3.7-6.25-7.4V5.5L10 2.75Z" fill="rgba(16, 185, 129, 0.14)" stroke="#34d399" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M7.5 10.2 9.2 11.9 12.75 8.3" stroke="#6ee7b7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    case 'capsules':
+      return `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+        <rect x="3.5" y="5.75" width="13" height="8.5" rx="4.25" fill="rgba(56, 189, 248, 0.14)" stroke="#38bdf8" stroke-width="1.5"/>
+        <path d="M10 5.75v8.5" stroke="#7dd3fc" stroke-width="1.4"/>
+      </svg>`;
     case 'workspace':
       return `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
         <rect x="2.5" y="3.5" width="15" height="10.5" rx="2" stroke="#60a5fa" stroke-width="1.6"/>
@@ -1331,6 +1510,7 @@ export function createFilesApp(apiOrContainer = {}, ctx = null) {
     historyIndex: 0,
     loading: false,
     error: null,
+    isVirtualFallback: false,
     requestSeq: 0,
     inspectSeq: 0,
     inspectLoading: false,
@@ -1351,12 +1531,47 @@ export function createFilesApp(apiOrContainer = {}, ctx = null) {
   sidebar.className = 'kf-sidebar';
   sidebar.setAttribute('aria-label', 'Workspace Locations');
 
+  const sidebarScroll = document.createElement('div');
+  sidebarScroll.className = 'kf-sidebar-scroll';
+
+  const favoritesHeading = document.createElement('div');
+  favoritesHeading.className = 'kf-sidebar-heading';
+  favoritesHeading.textContent = 'Favorites';
+
+  const favoritesList = document.createElement('ul');
+  favoritesList.className = 'kf-sidebar-list-compact';
+  favoritesList.setAttribute('aria-label', 'Finder Quick-Access Roots');
+  favoritesList.setAttribute('data-finder-roots', 'true');
+
+  const finderRootButtons = new Map();
+  for (const rootLoc of FINDER_QUICK_ROOTS) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'kf-sidebar-item';
+    btn.dataset.path = rootLoc.path;
+    btn.dataset.finderRoot = rootLoc.id;
+    btn.title = rootLoc.title;
+    btn.innerHTML =
+      `<span class="kf-sidebar-icon">${getSvgIcon(rootLoc.icon)}</span>` +
+      `<span class="kf-sidebar-label">${rootLoc.label}</span>` +
+      (rootLoc.badge ? `<span class="kf-sidebar-pill">${rootLoc.badge}</span>` : '');
+    btn.addEventListener('click', () => navigateTo(rootLoc.path, true));
+    li.appendChild(btn);
+    favoritesList.appendChild(li);
+    finderRootButtons.set(rootLoc.path, btn);
+  }
+
+  const sidebarDivider = document.createElement('div');
+  sidebarDivider.className = 'kf-sidebar-divider';
+  sidebarDivider.setAttribute('aria-hidden', 'true');
+
   const sidebarHeading = document.createElement('div');
   sidebarHeading.className = 'kf-sidebar-heading';
   sidebarHeading.textContent = 'Locations';
 
   const sidebarList = document.createElement('ul');
-  sidebarList.className = 'kf-sidebar-list';
+  sidebarList.className = 'kf-sidebar-list-compact';
 
   const sidebarButtons = new Map();
   for (const loc of SIDEBAR_LOCATIONS) {
@@ -1373,11 +1588,13 @@ export function createFilesApp(apiOrContainer = {}, ctx = null) {
     sidebarButtons.set(loc.path, btn);
   }
 
+  sidebarScroll.append(favoritesHeading, favoritesList, sidebarDivider, sidebarHeading, sidebarList);
+
   const sidebarFooter = document.createElement('div');
   sidebarFooter.className = 'kf-sidebar-footer';
   sidebarFooter.innerHTML = '<span>KiraFiles</span><span>v0.1.0-alpha</span>';
 
-  sidebar.append(sidebarHeading, sidebarList, sidebarFooter);
+  sidebar.append(sidebarScroll, sidebarFooter);
 
   // Right Main Pane
   const main = document.createElement('section');
@@ -1608,6 +1825,19 @@ export function createFilesApp(apiOrContainer = {}, ctx = null) {
     for (const [locPath, btn] of sidebarButtons.entries()) {
       btn.classList.toggle('is-active', locPath === bestSidebarMatch);
     }
+    let bestFinderMatch = null;
+    for (const rootPath of finderRootButtons.keys()) {
+      const matches =
+        rootPath === ''
+          ? cur === ''
+          : cur === rootPath || cur.startsWith(`${rootPath}/`);
+      if (matches && (bestFinderMatch === null || rootPath.length > bestFinderMatch.length)) {
+        bestFinderMatch = rootPath;
+      }
+    }
+    for (const [rootPath, btn] of finderRootButtons.entries()) {
+      btn.classList.toggle('is-active', rootPath === bestFinderMatch);
+    }
     let bestChipMatch = null;
     for (const chipPath of quickChipButtons.keys()) {
       const matches = cur === chipPath || cur.startsWith(`${chipPath}/`);
@@ -1656,7 +1886,14 @@ export function createFilesApp(apiOrContainer = {}, ctx = null) {
       breadcrumbs.appendChild(btn);
     };
 
-    appendCrumb('Root', '', segments.length === 0, 0);
+    const activeFinderRoot = FINDER_ROOT_BY_PATH.get(state.currentDir) || null;
+    const rootIconSpan = document.createElement('span');
+    rootIconSpan.className = 'kf-crumb-root-icon';
+    rootIconSpan.setAttribute('aria-hidden', 'true');
+    rootIconSpan.innerHTML = getSvgIcon(activeFinderRoot ? activeFinderRoot.icon : 'home');
+    breadcrumbs.appendChild(rootIconSpan);
+
+    appendCrumb('Home', '', segments.length === 0, 0);
 
     let accum = '';
     segments.forEach((seg, idx) => {
@@ -1669,8 +1906,18 @@ export function createFilesApp(apiOrContainer = {}, ctx = null) {
       sep.innerHTML = getSvgIcon('chevron');
       breadcrumbs.appendChild(sep);
 
-      appendCrumb(seg, targetPath, idx === segments.length - 1, idx + 1);
+      const finderMeta = FINDER_ROOT_BY_PATH.get(targetPath);
+      const displayLabel = finderMeta && idx === segments.length - 1 ? finderMeta.label : seg;
+      appendCrumb(displayLabel, targetPath, idx === segments.length - 1, idx + 1);
     });
+
+    if (state.isVirtualFallback) {
+      const virtualPill = document.createElement('span');
+      virtualPill.className = 'kf-virtual-pill';
+      virtualPill.textContent = 'Preview';
+      virtualPill.title = 'Safe fallback preview (directory not yet populated on disk)';
+      breadcrumbs.appendChild(virtualPill);
+    }
 
     breadcrumbs.scrollLeft = breadcrumbs.scrollWidth;
   }
@@ -2029,6 +2276,7 @@ export function createFilesApp(apiOrContainer = {}, ctx = null) {
     state.inspectCache.clear();
     state.loading = true;
     state.error = null;
+    state.isVirtualFallback = false;
 
     updateSidebarSelection();
     updateNavButtons();
@@ -2042,14 +2290,40 @@ export function createFilesApp(apiOrContainer = {}, ctx = null) {
       state.entries = result.entries;
       state.loading = false;
       state.error = null;
+      state.isVirtualFallback = false;
       updateSidebarSelection();
       updateNavButtons();
       renderBreadcrumbs();
       renderTable();
     } catch (err) {
       if (reqId !== state.requestSeq) return;
+      const finderRoot = FINDER_ROOT_BY_PATH.get(normalized);
+      if (finderRoot && Array.isArray(finderRoot.fallbackEntries)) {
+        state.currentDir = normalized;
+        state.entries = finderRoot.fallbackEntries.map((item) => {
+          const meta = classifyEntry(item.name, Boolean(item.isDir));
+          return {
+            name: item.name,
+            path: normalizeDirPath(item.path),
+            isDir: Boolean(item.isDir),
+            size: Number(item.size || 0),
+            category: meta.category,
+            kindLabel: meta.label,
+            badgeTone: meta.badgeTone,
+          };
+        });
+        state.loading = false;
+        state.error = null;
+        state.isVirtualFallback = true;
+        updateSidebarSelection();
+        updateNavButtons();
+        renderBreadcrumbs();
+        renderTable();
+        return;
+      }
       state.loading = false;
       state.error = err instanceof Error ? err.message : String(err);
+      state.isVirtualFallback = false;
       renderTable();
     }
   }

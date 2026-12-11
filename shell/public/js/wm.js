@@ -22,6 +22,13 @@ const EXPOSE_TOP_INSET = 44;
 const EXPOSE_BOTTOM_INSET = 88;
 const EXPOSE_GAP = 24;
 const EXPOSE_TRANSITION_MS = 280;
+const STAGE_RAIL_WIDTH = 160;
+const STAGE_RAIL_MARGIN = 12;
+const STAGE_RAIL_GAP = 14;
+const STAGE_RAIL_SAFE_LEFT = STAGE_RAIL_MARGIN + STAGE_RAIL_WIDTH + STAGE_RAIL_GAP;
+const STAGE_TRANSITION_MS = 240;
+const SAFE_EDGE_MARGIN = 16;
+const WINDOW_PLACE_GAP = 16;
 const WATCHDOG_ACTION_ENDPOINT = '/api/wm/watchdog/action';
 const WATCHDOG_STALLED_THRESHOLD_MS = 1500;
 const WATCHDOG_UNRESPONSIVE_THRESHOLD_MS = 5000;
@@ -136,6 +143,15 @@ export class KiraWM {
     this._kbNavActive = false;
     this._highContrastFocus = false;
 
+    this._stageManagerActive = false;
+    this._stageRailEl = null;
+    this._stageRailOwned = false;
+    this._stageSavedRects = new Map();
+    this._stageMruOrder = [];
+    this._stageEnterTimers = new Map();
+    this._lastEmittedFocusId = undefined;
+    this._lastEmittedFocusTitle = undefined;
+
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onViewportResize = this._handleViewportResize.bind(this);
     this._onDocumentPointerDown = this._handleDocumentPointerDown.bind(this);
@@ -175,10 +191,11 @@ export class KiraWM {
     const vh = typeof window !== 'undefined' ? window.innerHeight : 1080;
     const topSafe = Math.max(TOPBAR_SAFE_TOP, this.topbarHeight ?? TOPBAR_HEIGHT);
     const bottomSafe = Math.max(DOCK_MIN_SAFE_BOTTOM, this.dockSafeBottom ?? this.dockHeight ?? DOCK_SAFE_BOTTOM);
+    const leftSafe = this._stageManagerActive ? STAGE_RAIL_SAFE_LEFT : 0;
     return {
-      x: 0,
+      x: leftSafe,
       y: topSafe,
-      w: Math.max(MIN_WIDTH, vw),
+      w: Math.max(MIN_WIDTH, vw - leftSafe),
       h: Math.max(MIN_HEIGHT, vh - topSafe - bottomSafe),
     };
   }
@@ -305,16 +322,29 @@ export class KiraWM {
       return existing.el;
     }
 
+    const workspace = (Number(requestedWorkspace) === 1 || Number(requestedWorkspace) === 2)
+      ? Number(requestedWorkspace)
+      : this.workspace;
+
     const workarea = this.getWorkarea();
-    const cascadeOffset = (this.windows.size % 6) * 28;
     const width = Math.max(MIN_WIDTH, Math.min(w, workarea.w));
     const height = Math.max(MIN_HEIGHT, Math.min(h, workarea.h));
-    const initX = typeof x === 'number'
-      ? x
-      : Math.max(16, Math.round((workarea.w - width) / 2) + cascadeOffset - 40);
-    const initY = typeof y === 'number'
-      ? Math.max(workarea.y, y)
-      : Math.max(workarea.y + 12, workarea.y + 24 + cascadeOffset);
+    const hasExplicitX = typeof x === 'number' && Number.isFinite(x);
+    const hasExplicitY = typeof y === 'number' && Number.isFinite(y);
+
+    let initX;
+    let initY;
+    if (hasExplicitX && hasExplicitY) {
+      initX = x;
+      initY = Math.max(workarea.y, y);
+    } else {
+      const placed = this._computeDefaultPlacement(width, height, workarea, workspace, {
+        x: hasExplicitX ? x : null,
+        y: hasExplicitY ? y : null,
+      });
+      initX = placed.x;
+      initY = placed.y;
+    }
 
     const rect = this._clampRect({ x: initX, y: initY, w: width, h: height });
     const rawDefaults = opts.defaultBounds || {};
@@ -331,9 +361,6 @@ export class KiraWM {
     const winEl = document.createElement('div');
     winEl.className = 'kira-window is-inactive';
     winEl.id = `win-${id}`;
-    const workspace = (Number(requestedWorkspace) === 1 || Number(requestedWorkspace) === 2)
-      ? Number(requestedWorkspace)
-      : this.workspace;
 
     winEl.dataset.winId = id;
     winEl.dataset.windowId = id;
@@ -764,16 +791,34 @@ export class KiraWM {
     const record = this.windows.get(id);
     if (!record) return false;
 
+    const prevActiveId = this.activeId;
     const winWs = record.workspace === 2 ? 2 : 1;
     if (winWs !== this.workspace) {
       this.switchWorkspace(winWs);
     }
 
+    const wasStageParked = record.el.classList.contains('kira-stage-parked');
     record.visible = true;
     record.minimized = false;
-    record.el.classList.remove('hidden', 'minimized', 'workspace-hidden');
+    record.el.classList.remove('hidden', 'minimized', 'workspace-hidden', 'kira-stage-parked');
     record.el.setAttribute('aria-hidden', 'false');
     record.el.style.display = '';
+
+    if (this._stageManagerActive) {
+      if (prevActiveId && prevActiveId !== id) {
+        this._recordStageMru(prevActiveId);
+      }
+      this._recordStageMru(id);
+      if (!record.maximized && !record.snapped) {
+        record.rect = this._clampRect(record.rect);
+        this._applyRect(record.el, record.rect);
+      }
+      if (wasStageParked) {
+        this._animateStageEnter(record);
+      }
+    } else {
+      this._recordStageMru(id);
+    }
 
     if (this.zCounter >= MAX_WINDOW_Z_INDEX) {
       this._normalizeZOrder();
@@ -791,6 +836,10 @@ export class KiraWM {
     }
 
     this.activeId = id;
+    if (this._stageManagerActive) {
+      this._syncStageWindowVisibility();
+      this._renderStageRail();
+    }
     this._syncKeyboardFocusRing();
     if (this._spatialStripEnabled) {
       this._scrollStripWindowIntoView(record);
@@ -802,6 +851,10 @@ export class KiraWM {
       } catch (err) {
         console.error(`[KiraWM] onFocus error for "${id}":`, err);
       }
+    }
+
+    if (prevActiveId !== id || this._lastEmittedFocusId !== id || this._lastEmittedFocusTitle !== record.title) {
+      this._emitFocusChange(id, record.title);
     }
 
     this._emitChange();
@@ -824,7 +877,7 @@ export class KiraWM {
     record.visible = false;
     record.minimized = false;
     record.el.classList.add('hidden', 'is-inactive');
-    record.el.classList.remove('focused', 'active', 'is-focused', 'minimized', 'kb-focus-ring', 'spatial-strip-col');
+    record.el.classList.remove('focused', 'active', 'is-focused', 'minimized', 'kb-focus-ring', 'spatial-strip-col', 'kira-stage-parked', 'kira-stage-entering');
     record.el.dataset.focused = 'false';
     record.el.setAttribute('aria-hidden', 'true');
     record.el.style.display = 'none';
@@ -842,6 +895,9 @@ export class KiraWM {
     if (this.activeId === id) {
       this._focusTopmostVisible();
     } else {
+      if (this._stageManagerActive) {
+        this._renderStageRail();
+      }
       this._syncKeyboardFocusRing();
       this._emitChange();
     }
@@ -864,7 +920,7 @@ export class KiraWM {
     record.visible = false;
     record.minimized = true;
     record.el.classList.add('minimized', 'hidden', 'is-inactive');
-    record.el.classList.remove('focused', 'active', 'is-focused', 'kb-focus-ring', 'spatial-strip-col');
+    record.el.classList.remove('focused', 'active', 'is-focused', 'kb-focus-ring', 'spatial-strip-col', 'kira-stage-parked', 'kira-stage-entering');
     record.el.dataset.focused = 'false';
     record.el.setAttribute('aria-hidden', 'true');
     record.el.style.display = 'none';
@@ -882,6 +938,9 @@ export class KiraWM {
     if (this.activeId === id) {
       this._focusTopmostVisible();
     } else {
+      if (this._stageManagerActive) {
+        this._renderStageRail();
+      }
       this._syncKeyboardFocusRing();
       this._emitChange();
     }
@@ -3196,6 +3255,10 @@ body.kira-expose-active {
     }
 
     this._focusTopmostVisible();
+    if (this._stageManagerActive) {
+      this._syncStageWindowVisibility();
+      this._renderStageRail();
+    }
     if (this._spatialStripEnabled) {
       this.layoutSpatialStrip();
     }
@@ -3324,13 +3387,21 @@ body.kira-expose-active {
     if (topRecord) {
       this.focusWindow(topRecord.id);
     } else {
+      const hadActive = this.activeId !== null;
       this.activeId = null;
       for (const win of this.windows.values()) {
         win.el.classList.remove('focused', 'active', 'is-focused');
         win.el.classList.add('is-inactive');
         win.el.dataset.focused = 'false';
       }
+      if (this._stageManagerActive) {
+        this._syncStageWindowVisibility();
+        this._renderStageRail();
+      }
       this._syncKeyboardFocusRing();
+      if (hadActive || this._lastEmittedFocusId !== null) {
+        this._emitFocusChange(null, 'KiraOS');
+      }
       this._emitChange();
     }
   }
@@ -3427,6 +3498,7 @@ body.kira-expose-active {
           workspace: this.workspace,
           activeId: this.activeId,
           exposeActive: this._exposeActive,
+          stageManagerActive: this._stageManagerActive,
           spatialStripEnabled: this._spatialStripEnabled,
           highContrastFocus: this._highContrastFocus,
           kbNavActive: this._kbNavActive,
@@ -3568,6 +3640,14 @@ body.kira-expose-active {
       if (!e.shiftKey && (e.code === 'KeyG' || (typeof e.key === 'string' && e.key.toLowerCase() === 'g'))) {
         e.preventDefault();
         this.tileWorkspaceGrid();
+        return;
+      }
+
+      if (!e.shiftKey && (e.code === 'KeyS' || (typeof e.key === 'string' && e.key.toLowerCase() === 's'))) {
+        if (!this._isEditableTarget(e.target)) {
+          e.preventDefault();
+          this.toggleStageManager();
+        }
         return;
       }
 
@@ -3728,6 +3808,604 @@ body.kira-expose-active {
     if (this._exposeActive) {
       this._refreshExposeOrExit();
     }
+    if (this._stageManagerActive) {
+      this._renderStageRail();
+    }
+  }
+
+
+  /**
+   * Return whether macOS-style Stage Manager mode is currently active.
+   * @returns {boolean}
+   */
+  isStageManagerActive() {
+    return Boolean(this._stageManagerActive);
+  }
+
+  /**
+   * Toggle macOS-style Stage Manager mode.
+   * Populates `#stage-rail` on the left edge with glass thumbnail cards of background
+   * open windows while keeping the focused window unobstructed to the right of the rail.
+   * @param {boolean} [forceState]
+   * @returns {boolean} Current Stage Manager active state
+   */
+  toggleStageManager(forceState) {
+    const next = typeof forceState === 'boolean' ? forceState : !this._stageManagerActive;
+
+    if (next === this._stageManagerActive) {
+      if (next) {
+        this._syncStageWindowVisibility();
+        this._renderStageRail();
+      }
+      return this._stageManagerActive;
+    }
+
+    if (next && this._exposeActive) {
+      this.toggleExpose(false);
+    }
+    this.closeSnapLayoutFlyout();
+
+    this._stageManagerActive = next;
+    this._ensureStageRailStyles();
+
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.stageManager = next ? 'true' : 'false';
+      const desktop = this._getDesktopStage();
+      if (desktop) {
+        desktop.classList.toggle('kira-stage-manager-active', next);
+      }
+    }
+
+    if (next) {
+      if (!this.activeId || !this.isVisible(this.activeId)) {
+        const topId = this._findTopmostVisibleId();
+        if (topId) {
+          this.activeId = topId;
+        }
+      }
+
+      const workarea = this.getWorkarea();
+      for (const [winId, rec] of this.windows) {
+        if (!this._stageSavedRects.has(winId)) {
+          this._stageSavedRects.set(winId, { ...rec.rect });
+        }
+        if (rec.maximized) {
+          rec.rect = { ...workarea };
+          this._applyRect(rec.el, rec.rect);
+        } else if (!rec.snapped) {
+          const clamped = this._clampRect(rec.rect);
+          rec.rect = clamped;
+          this._applyRect(rec.el, clamped);
+        }
+      }
+
+      if (this.activeId) {
+        this._recordStageMru(this.activeId);
+      }
+      this._syncStageWindowVisibility();
+      this._renderStageRail();
+    } else {
+      for (const [winId, rec] of this.windows) {
+        rec.el.classList.remove('kira-stage-parked', 'kira-stage-entering');
+        const winWs = rec.workspace === 2 ? 2 : 1;
+        if (rec.visible && !rec.minimized && winWs === this.workspace) {
+          rec.el.setAttribute('aria-hidden', 'false');
+          rec.el.style.display = '';
+        }
+        const saved = this._stageSavedRects.get(winId);
+        if (saved && !rec.maximized && !rec.snapped) {
+          rec.rect = this._clampRect(saved);
+          this._applyRect(rec.el, rec.rect);
+        } else if (rec.maximized) {
+          rec.rect = { ...this.getWorkarea() };
+          this._applyRect(rec.el, rec.rect);
+        }
+      }
+      this._stageSavedRects.clear();
+      this._renderStageRail();
+    }
+
+    if (typeof document !== 'undefined' && typeof CustomEvent !== 'undefined') {
+      document.dispatchEvent(
+        new CustomEvent('kira:stage-manager-change', {
+          bubbles: true,
+          detail: {
+            active: this._stageManagerActive,
+            activeId: this.activeId,
+            wm: this,
+          },
+        }),
+      );
+    }
+
+    this._emitChange();
+    return this._stageManagerActive;
+  }
+
+  /**
+   * Populate `#stage-rail` on the left edge with glass thumbnail cards of background
+   * open windows. Clicking a card smoothly brings that window to front and swaps the
+   * previous focused window into the rail.
+   * @returns {number} Number of thumbnail cards rendered in `#stage-rail`
+   * @private
+   */
+  _renderStageRail() {
+    if (typeof document === 'undefined') return 0;
+
+    this._ensureStageRailStyles();
+    const rail = this._ensureStageRailEl();
+    if (!rail) return 0;
+
+    rail.classList.toggle('is-active', this._stageManagerActive);
+    rail.setAttribute('aria-hidden', this._stageManagerActive ? 'false' : 'true');
+
+    if (!this._stageManagerActive) {
+      rail.innerHTML = '';
+      return 0;
+    }
+
+    const bgWindows = [];
+    for (const [id, rec] of this.windows) {
+      const winWs = rec.workspace === 2 ? 2 : 1;
+      if (!rec.visible || rec.minimized || winWs !== this.workspace) continue;
+      if (id === this.activeId) continue;
+      bgWindows.push(rec);
+    }
+
+    // Order most-recently-focused background windows first so the previous active window appears at the top
+    bgWindows.sort((a, b) => {
+      const ia = this._stageMruOrder.indexOf(a.id);
+      const ib = this._stageMruOrder.indexOf(b.id);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      const za = Number.parseInt(a.el?.style?.zIndex || '0', 10);
+      const zb = Number.parseInt(b.el?.style?.zIndex || '0', 10);
+      return zb - za;
+    });
+
+    rail.innerHTML = '';
+
+    if (bgWindows.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'kira-stage-empty';
+      empty.textContent = 'Stage Clear';
+      rail.appendChild(empty);
+      return 0;
+    }
+
+    for (const rec of bgWindows) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'kira-stage-card';
+      card.dataset.winId = rec.id;
+      card.setAttribute('aria-label', `Switch to ${rec.title || rec.id}`);
+      card.title = rec.title || rec.id;
+
+      const header = document.createElement('div');
+      header.className = 'kira-stage-card-header';
+
+      const dots = document.createElement('span');
+      dots.className = 'kira-stage-card-dots';
+      dots.setAttribute('aria-hidden', 'true');
+      dots.innerHTML = '<i class="dot-r"></i><i class="dot-y"></i><i class="dot-g"></i>';
+
+      const label = document.createElement('span');
+      label.className = 'kira-stage-card-title';
+      label.textContent = rec.title || rec.id;
+
+      header.append(dots, label);
+
+      const preview = document.createElement('div');
+      preview.className = 'kira-stage-card-preview';
+      preview.setAttribute('aria-hidden', 'true');
+      preview.innerHTML = '<span class="kira-stage-line w-75"></span><span class="kira-stage-line w-55"></span><span class="kira-stage-line w-85"></span>';
+
+      card.append(header, preview);
+
+      card.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.focusWindow(rec.id);
+      });
+
+      rail.appendChild(card);
+    }
+
+    return bgWindows.length;
+  }
+
+  /**
+   * Ensure `#stage-rail` container exists in the DOM.
+   * @returns {HTMLElement|null}
+   * @private
+   */
+  _ensureStageRailEl() {
+    if (typeof document === 'undefined') return null;
+
+    const existing = document.getElementById('stage-rail');
+    if (existing) {
+      this._stageRailEl = existing;
+      existing.classList.add('kira-stage-rail');
+      return existing;
+    }
+
+    if (this._stageRailEl && this._stageRailEl.isConnected) {
+      return this._stageRailEl;
+    }
+
+    const rail = document.createElement('aside');
+    rail.id = 'stage-rail';
+    rail.className = 'kira-stage-rail';
+    rail.setAttribute('role', 'region');
+    rail.setAttribute('aria-label', 'Stage Manager');
+    rail.setAttribute('aria-hidden', 'true');
+
+    const host = this._getDesktopStage() || this.layer?.parentElement || document.body;
+    if (host) {
+      host.appendChild(rail);
+    }
+
+    this._stageRailEl = rail;
+    this._stageRailOwned = true;
+    return rail;
+  }
+
+  /**
+   * Park background open windows when Stage Manager is active and keep the focused window on stage.
+   * @private
+   */
+  _syncStageWindowVisibility() {
+    for (const [id, rec] of this.windows) {
+      const winWs = rec.workspace === 2 ? 2 : 1;
+      const isOpenInWs = Boolean(rec.visible && !rec.minimized && winWs === this.workspace);
+      if (!this._stageManagerActive || !isOpenInWs || id === this.activeId) {
+        rec.el.classList.remove('kira-stage-parked');
+      } else {
+        rec.el.classList.add('kira-stage-parked');
+      }
+    }
+  }
+
+  /**
+   * Track most-recently-focused order for Stage Manager rail sorting.
+   * @param {string} id
+   * @private
+   */
+  _recordStageMru(id) {
+    if (!id) return;
+    const idx = this._stageMruOrder.indexOf(id);
+    if (idx !== -1) {
+      this._stageMruOrder.splice(idx, 1);
+    }
+    this._stageMruOrder.unshift(id);
+  }
+
+  /**
+   * Apply a brief smooth entrance transition when a window swaps in from `#stage-rail`.
+   * @param {Object} record
+   * @private
+   */
+  _animateStageEnter(record) {
+    if (!record || !record.el) return;
+    const existingTimer = this._stageEnterTimers.get(record.id);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+    record.el.classList.add('kira-stage-entering');
+    const timer = setTimeout(() => {
+      record.el.classList.remove('kira-stage-entering');
+      this._stageEnterTimers.delete(record.id);
+    }, STAGE_TRANSITION_MS + 30);
+    this._stageEnterTimers.set(record.id, timer);
+  }
+
+  /**
+   * Inject frosted-glass styles for Stage Manager `#stage-rail` and parked/entering windows.
+   * @private
+   */
+  _ensureStageRailStyles() {
+    if (typeof document === 'undefined' || !document.head) return;
+    if (document.getElementById('kira-wm-stage-rail-style')) return;
+
+    const style = document.createElement('style');
+    style.id = 'kira-wm-stage-rail-style';
+    style.textContent = `
+#stage-rail.kira-stage-rail {
+  position: fixed;
+  left: ${STAGE_RAIL_MARGIN}px;
+  top: 52px;
+  bottom: 116px;
+  width: ${STAGE_RAIL_WIDTH}px;
+  z-index: 820;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 6px;
+  overflow-y: auto;
+  overflow-x: visible;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-20px);
+  transition:
+    opacity ${STAGE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform ${STAGE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#stage-rail.kira-stage-rail.is-active {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+#stage-rail .kira-stage-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  min-height: 82px;
+  padding: 8px 9px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(155deg, rgba(24, 32, 52, 0.72), rgba(13, 18, 32, 0.62));
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 12px 26px rgba(0, 0, 0, 0.38);
+  color: var(--text-primary, #f1f5f9);
+  text-align: left;
+  cursor: pointer;
+  transform: perspective(520px) rotateY(9deg);
+  transform-origin: left center;
+  transition:
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background 180ms ease;
+}
+#stage-rail .kira-stage-card:hover,
+#stage-rail .kira-stage-card:focus-visible {
+  outline: none;
+  transform: perspective(520px) rotateY(2deg) translateX(5px) scale(1.03);
+  border-color: rgba(125, 211, 252, 0.55);
+  background: linear-gradient(155deg, rgba(30, 42, 68, 0.84), rgba(15, 23, 42, 0.74));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 0 0 1px rgba(56, 189, 248, 0.35),
+    0 16px 32px rgba(0, 0, 0, 0.48);
+}
+#stage-rail .kira-stage-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+#stage-rail .kira-stage-card-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+#stage-rail .kira-stage-card-dots i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+#stage-rail .kira-stage-card-dots .dot-r { background: #ff5f57; }
+#stage-rail .kira-stage-card-dots .dot-y { background: #febc2e; }
+#stage-rail .kira-stage-card-dots .dot-g { background: #28c840; }
+#stage-rail .kira-stage-card-title {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(241, 245, 249, 0.94);
+}
+#stage-rail .kira-stage-card-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 6px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+#stage-rail .kira-stage-line {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(226, 232, 240, 0.18);
+}
+#stage-rail .kira-stage-line.w-75 { width: 75%; }
+#stage-rail .kira-stage-line.w-55 { width: 55%; background: rgba(56, 189, 248, 0.28); }
+#stage-rail .kira-stage-line.w-85 { width: 85%; }
+#stage-rail .kira-stage-empty {
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+  color: rgba(148, 163, 184, 0.82);
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(14px);
+}
+.kira-window.kira-stage-parked {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+  transform: translateX(-36px) scale(0.92);
+  transition:
+    opacity ${STAGE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform ${STAGE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0ms linear ${STAGE_TRANSITION_MS}ms;
+}
+.kira-window.kira-stage-entering {
+  transition:
+    left ${STAGE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),
+    top ${STAGE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),
+    width ${STAGE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),
+    height ${STAGE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity ${STAGE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform ${STAGE_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+`;
+    document.head.appendChild(style);
+  }
+
+  /**
+   * Emit a lightweight `kira:focus-change` CustomEvent whenever focus changes
+   * so the global Menu Bar updates its active app name.
+   * @param {string|null} id
+   * @param {string} title
+   * @private
+   */
+  _emitFocusChange(id, title) {
+    this._lastEmittedFocusId = id ?? null;
+    this._lastEmittedFocusTitle = title ?? 'KiraOS';
+
+    if (typeof CustomEvent === 'undefined') return;
+    const evt = new CustomEvent('kira:focus-change', {
+      bubbles: true,
+      detail: {
+        id: this._lastEmittedFocusId,
+        title: this._lastEmittedFocusTitle,
+      },
+    });
+
+    if (typeof document !== 'undefined') {
+      document.dispatchEvent(evt);
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(evt);
+    }
+  }
+
+  /**
+   * Compute a clean, non-overlapping default placement inside the safe workspace
+   * (below topbar, above dock, right of Stage rail when active).
+   * @param {number} width
+   * @param {number} height
+   * @param {{ x: number, y: number, w: number, h: number }} workarea
+   * @param {1|2} workspace
+   * @param {{ x?: number|null, y?: number|null }} [hint]
+   * @returns {{ x: number, y: number }}
+   * @private
+   */
+  _computeDefaultPlacement(width, height, workarea, workspace, hint = {}) {
+    const minX = workarea.x + SAFE_EDGE_MARGIN;
+    const minY = workarea.y + SAFE_EDGE_MARGIN;
+    const maxX = Math.max(minX, workarea.x + workarea.w - SAFE_EDGE_MARGIN - width);
+    const maxY = Math.max(minY, workarea.y + workarea.h - SAFE_EDGE_MARGIN - height);
+
+    const clampCandidate = (cx, cy) => ({
+      x: Math.round(Math.max(minX, Math.min(maxX, cx))),
+      y: Math.round(Math.max(minY, Math.min(maxY, cy))),
+    });
+
+    const occupied = [];
+    for (const rec of this.windows.values()) {
+      const winWs = rec.workspace === 2 ? 2 : 1;
+      if (!rec.visible || rec.minimized || winWs !== workspace) continue;
+      if (this._stageManagerActive && rec.el?.classList?.contains('kira-stage-parked')) continue;
+      occupied.push(rec.rect);
+    }
+
+    const candidates = [];
+    const seen = new Set();
+    const pushCandidate = (cx, cy) => {
+      const pt = clampCandidate(cx, cy);
+      const key = `${pt.x},${pt.y}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        candidates.push(pt);
+      }
+    };
+
+    const hasHintX = typeof hint.x === 'number' && Number.isFinite(hint.x);
+    const hasHintY = typeof hint.y === 'number' && Number.isFinite(hint.y);
+    if (hasHintX || hasHintY) {
+      pushCandidate(
+        hasHintX ? hint.x : Math.round(minX + (maxX - minX) / 2),
+        hasHintY ? hint.y : minY,
+      );
+    }
+
+    // Primary clean grid anchors across the safe workspace
+    const midX = Math.round(minX + (maxX - minX) / 2);
+    const midY = Math.round(minY + (maxY - minY) / 2);
+    pushCandidate(minX, minY);
+    pushCandidate(maxX, minY);
+    pushCandidate(minX, maxY);
+    pushCandidate(maxX, maxY);
+    pushCandidate(midX, minY);
+    pushCandidate(midX, maxY);
+    pushCandidate(midX, midY);
+
+    // Adjacent slots next to already-open windows with clean gap spacing
+    for (const r of occupied) {
+      pushCandidate(r.x + r.w + WINDOW_PLACE_GAP, r.y);
+      pushCandidate(r.x, r.y + r.h + WINDOW_PLACE_GAP);
+      pushCandidate(r.x - width - WINDOW_PLACE_GAP, r.y);
+      pushCandidate(r.x, r.y - height - WINDOW_PLACE_GAP);
+    }
+
+    // Bounded cascade fallback inside safe workspace
+    const step = 32;
+    const count = occupied.length;
+    for (let i = 0; i < 6; i += 1) {
+      const idx = (count + i) % 6;
+      pushCandidate(minX + idx * step, minY + idx * step);
+    }
+
+    let best = candidates[0] || clampCandidate(minX, minY);
+    let bestOverlap = Infinity;
+
+    for (const pt of candidates) {
+      const box = { x: pt.x, y: pt.y, w: width, h: height };
+      let totalOverlap = 0;
+      for (const other of occupied) {
+        totalOverlap += this._computeOverlapArea(box, other, WINDOW_PLACE_GAP);
+      }
+      if (totalOverlap === 0) {
+        return pt;
+      }
+      if (totalOverlap < bestOverlap) {
+        bestOverlap = totalOverlap;
+        best = pt;
+      }
+    }
+
+    return best;
+  }
+
+  /**
+   * Compute pairwise padded overlap area between two window rects.
+   * @param {{ x: number, y: number, w: number, h: number }} a
+   * @param {{ x: number, y: number, w: number, h: number }} b
+   * @param {number} [gap=0]
+   * @returns {number}
+   * @private
+   */
+  _computeOverlapArea(a, b, gap = 0) {
+    const halfGap = gap / 2;
+    const ax1 = a.x - halfGap;
+    const ay1 = a.y - halfGap;
+    const ax2 = a.x + a.w + halfGap;
+    const ay2 = a.y + a.h + halfGap;
+
+    const bx1 = b.x - halfGap;
+    const by1 = b.y - halfGap;
+    const bx2 = b.x + b.w + halfGap;
+    const by2 = b.y + b.h + halfGap;
+
+    const ox = Math.max(0, Math.min(ax2, bx2) - Math.max(ax1, bx1));
+    const oy = Math.max(0, Math.min(ay2, by2) - Math.max(ay1, by1));
+    return ox * oy;
   }
 
   /**
@@ -3741,6 +4419,18 @@ body.kira-expose-active {
       clearTimeout(timer);
     }
     this._snapAnimTimers.clear();
+    for (const timer of this._stageEnterTimers.values()) {
+      clearTimeout(timer);
+    }
+    this._stageEnterTimers.clear();
+    if (this._stageManagerActive) {
+      this.toggleStageManager(false);
+    }
+    if (this._stageRailOwned && this._stageRailEl && this._stageRailEl.parentNode) {
+      this._stageRailEl.parentNode.removeChild(this._stageRailEl);
+      this._stageRailEl = null;
+      this._stageRailOwned = false;
+    }
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this._onKeyDown);
       window.removeEventListener('resize', this._onViewportResize);

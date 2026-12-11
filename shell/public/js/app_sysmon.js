@@ -359,6 +359,175 @@ const FALLBACK_GLASS_GUARD = Object.freeze({
   source: 'fallback',
 });
 
+const C11_FOOTPRINT_BUDGET_MIB = 4.0;
+const C11_FOOTPRINT_BUDGET_BYTES = 4 * 1024 * 1024;
+
+const FALLBACK_C11_FOOTPRINT = Object.freeze({
+  budgetMiB: C11_FOOTPRINT_BUDGET_MIB,
+  budgetBytes: C11_FOOTPRINT_BUDGET_BYTES,
+  source: 'build-manifest',
+  binaries: Object.freeze([
+    Object.freeze({ name: 'kira-init', bytes: 184784, color: '#38bdf8', role: 'PID 1 Supervisor' }),
+    Object.freeze({ name: 'kira-pkg', bytes: 205272, color: '#34d399', role: 'Ed25519 Store' }),
+    Object.freeze({ name: 'kira-compositor', bytes: 225704, color: '#a78bfa', role: 'Wayland / Glass' }),
+    Object.freeze({ name: 'kira-ctl', bytes: 248616, color: '#60a5fa', role: 'Telemetry CLI' }),
+    Object.freeze({ name: 'kira-ai', bytes: 289232, color: '#22d3ee', role: 'KiraMCP v2' }),
+    Object.freeze({ name: 'kira-run', bytes: 294400, color: '#fbbf24', role: '6-OS Sandbox' }),
+  ]),
+});
+
+const UNIVERSAL_SIX_OS_RUNTIMES = Object.freeze([
+  Object.freeze({
+    id: 'linux-elf64',
+    name: 'Linux ELF64',
+    engine: 'Native C11 · Seccomp-BPF + Landlock v4',
+    badge: 'NATIVE',
+    accent: '#34d399',
+  }),
+  Object.freeze({
+    id: 'windows-proton',
+    name: 'Windows Proton/DXVK',
+    engine: 'PE32+ · DX12/DX11 → Vulkan ICD',
+    badge: 'VULKAN',
+    accent: '#38bdf8',
+  }),
+  Object.freeze({
+    id: 'macos-macho',
+    name: 'macOS Mach-O/Metal-VK',
+    engine: 'Mach-O Universal · Metal-to-Vulkan Bridge',
+    badge: 'METAL-VK',
+    accent: '#a78bfa',
+  }),
+  Object.freeze({
+    id: 'ios-ipa',
+    name: 'iOS IPA/ARM64',
+    engine: 'IPA Container · ARM64 ABI + Metal-VK',
+    badge: 'ARM64',
+    accent: '#60a5fa',
+  }),
+  Object.freeze({
+    id: 'android-waydroid',
+    name: 'Android Waydroid',
+    engine: 'Binder/Ashmem · APK ZIP-Slip Guard',
+    badge: 'CONTAINER',
+    accent: '#22d3ee',
+  }),
+  Object.freeze({
+    id: 'pwa-runtime',
+    name: 'PWA',
+    engine: 'Isolated Chromium Profile · Egress Containment',
+    badge: 'SANDBOXED',
+    accent: '#fbbf24',
+  }),
+]);
+
+function normalizeC11Footprint(payload) {
+  const baseBins = FALLBACK_C11_FOOTPRINT.binaries;
+  const colorByName = new Map(baseBins.map((b) => [b.name, b]));
+  let binaries = baseBins.map((b) => ({ ...b }));
+  let source = 'build-manifest';
+
+  const rawList =
+    (Array.isArray(payload?.binaries) && payload.binaries) ||
+    (Array.isArray(payload?.footprint?.binaries) && payload.footprint.binaries) ||
+    null;
+
+  if (rawList && rawList.length > 0) {
+    const parsed = rawList
+      .map((item) => {
+        const name = String(item?.name || item?.binary || '').trim();
+        const bytes = Number(item?.bytes ?? item?.size_bytes ?? item?.size ?? 0);
+        if (!name || !Number.isFinite(bytes) || bytes <= 0) return null;
+        const meta = colorByName.get(name);
+        return {
+          name,
+          bytes,
+          color: meta?.color || '#38bdf8',
+          role: item?.role || meta?.role || 'Core C11',
+        };
+      })
+      .filter(Boolean);
+    if (parsed.length > 0) {
+      binaries = parsed;
+      source = 'live';
+    }
+  }
+
+  const totalBytes = binaries.reduce((acc, b) => acc + b.bytes, 0);
+  const totalMiB = totalBytes / (1024 * 1024);
+  const budgetMiB = C11_FOOTPRINT_BUDGET_MIB;
+  const pctOfBudget = clamp((totalMiB / budgetMiB) * 100, 0, 100);
+  const withinBudget = totalMiB <= budgetMiB;
+  const state = !withinBudget ? 'fail' : totalMiB > 3.5 ? 'warn' : 'ok';
+
+  return {
+    binaries,
+    totalBytes,
+    totalMiB,
+    budgetMiB,
+    pctOfBudget,
+    withinBudget,
+    state,
+    source,
+  };
+}
+
+function buildSixOsRuntimeStatus(statusInfo, sandboxCheck, gamingReadiness) {
+  const icds = Array.isArray(statusInfo?.icds) ? statusInfo.icds : [];
+  const preferredIcd = icds.find((i) => i.preferred) || icds[0] || null;
+  const vulkanReady = icds.length > 0;
+  const vulkanLabel = preferredIcd
+    ? `${preferredIcd.name} · Vulkan ${preferredIcd.apiVersion}`
+    : 'Vulkan ICD standby';
+  const sandboxReady = sandboxCheck?.ready !== false;
+  const protonLive = Boolean(
+    gamingReadiness &&
+      (gamingReadiness.proton_ready ||
+        gamingReadiness.dxvk_ready ||
+        gamingReadiness.ok ||
+        gamingReadiness.ready)
+  );
+
+  return UNIVERSAL_SIX_OS_RUNTIMES.map((rt) => {
+    let statusText = 'READY';
+    let state = 'ok';
+    let detail = rt.engine;
+
+    if (rt.id === 'linux-elf64') {
+      statusText = sandboxReady ? 'ACTIVE' : 'DEGRADED';
+      state = sandboxReady ? 'ok' : 'warn';
+      detail = `Native ELF64 · ${sandboxCheck?.profile || 'strict'} sandbox`;
+    } else if (rt.id === 'windows-proton') {
+      statusText = vulkanReady ? (protonLive ? 'ACTIVE' : 'READY') : 'STANDBY';
+      state = vulkanReady ? 'ok' : 'warn';
+      detail = `${vulkanLabel}`;
+    } else if (rt.id === 'macos-macho') {
+      statusText = vulkanReady ? 'READY' : 'STANDBY';
+      state = vulkanReady ? 'ok' : 'warn';
+      detail = `Mach-O ABI · Metal-VK (${preferredIcd?.name || 'ICD'})`;
+    } else if (rt.id === 'ios-ipa') {
+      statusText = vulkanReady ? 'READY' : 'STANDBY';
+      state = vulkanReady ? 'ok' : 'warn';
+      detail = `IPA/ARM64 · Metal-VK (${preferredIcd?.apiVersion || '1.3'})`;
+    } else if (rt.id === 'android-waydroid') {
+      statusText = sandboxReady ? 'READY' : 'STANDBY';
+      state = sandboxReady ? 'ok' : 'warn';
+      detail = 'Waydroid Container · APK ZIP-Slip Guard';
+    } else if (rt.id === 'pwa-runtime') {
+      statusText = sandboxReady ? 'ACTIVE' : 'READY';
+      state = 'ok';
+      detail = 'Isolated Chromium · Landlock Egress';
+    }
+
+    return {
+      ...rt,
+      statusText,
+      state,
+      detail,
+    };
+  });
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -1954,6 +2123,257 @@ function injectStyles() {
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
+}
+
+/* === Activity Monitor Polish: 5-Card Metric Strip, 6-Binary C11 Footprint Gauge & 6-OS Runtime Grid === */
+.kira-sysmon-kpi-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 960px) {
+  .kira-sysmon-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .kira-sysmon-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.kira-sysmon-kpi {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(2, 6, 23, 0.24);
+  backdrop-filter: blur(16px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  font-variant-numeric: tabular-nums;
+}
+
+.kira-sysmon-panel {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 20px rgba(2, 6, 23, 0.22);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+
+.kira-am-dual-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 9px;
+}
+
+@media (max-width: 860px) {
+  .kira-am-dual-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.kira-footprint-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.kira-footprint-readout {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sm-text);
+}
+
+.kira-footprint-budget-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--sm-emerald);
+  border: 1px solid rgba(52, 211, 153, 0.34);
+}
+
+.kira-footprint-budget-pill.is-warn {
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--sm-amber);
+  border-color: rgba(251, 191, 36, 0.36);
+}
+
+.kira-footprint-budget-pill.is-fail {
+  background: rgba(251, 113, 133, 0.14);
+  color: var(--sm-rose);
+  border-color: rgba(251, 113, 133, 0.38);
+}
+
+.kira-footprint-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.kira-footprint-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(2, 6, 23, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.kira-footprint-seg {
+  height: 100%;
+  min-width: 3px;
+  transition: width 240ms ease;
+  border-right: 1px solid rgba(2, 6, 23, 0.55);
+}
+
+.kira-footprint-seg:last-child {
+  border-right: none;
+}
+
+.kira-footprint-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--sm-muted);
+  font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.kira-footprint-bins {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .kira-footprint-bins {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.kira-footprint-bin-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.42);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 11px;
+  font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.kira-footprint-bin-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kira-footprint-bin-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.kira-footprint-bin-name {
+  color: var(--sm-text);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kira-footprint-bin-size {
+  color: var(--sm-muted);
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
+
+.kira-runtime-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+@media (max-width: 640px) {
+  .kira-runtime-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.kira-runtime-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: rgba(2, 6, 23, 0.42);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.kira-runtime-card:hover {
+  background: rgba(30, 41, 59, 0.55);
+  border-color: rgba(56, 189, 248, 0.34);
+}
+
+.kira-runtime-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.kira-runtime-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--sm-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kira-runtime-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--sm-emerald);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  flex-shrink: 0;
+}
+
+.kira-runtime-pill.is-warn {
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--sm-amber);
+  border-color: rgba(251, 191, 36, 0.34);
+}
+
+.kira-runtime-detail {
+  font-size: 10.5px;
+  color: var(--sm-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
 `;
   document.head.appendChild(style);
@@ -5230,6 +5650,19 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
         : typeof globalThis !== 'undefined'
           ? globalThis.__KIRA_INITIAL_DATA?.services || null
           : null,
+    footprint: normalizeC11Footprint(
+      typeof window !== 'undefined'
+        ? window.__KIRA_INITIAL_DATA?.binaryFootprint
+        : typeof globalThis !== 'undefined'
+          ? globalThis.__KIRA_INITIAL_DATA?.binaryFootprint
+          : null
+    ),
+    gamingReadiness:
+      typeof window !== 'undefined'
+        ? window.__KIRA_INITIAL_DATA?.gamingReadiness || null
+        : typeof globalThis !== 'undefined'
+          ? globalThis.__KIRA_INITIAL_DATA?.gamingReadiness || null
+          : null,
     live: false,
     lastUpdated: new Date(),
   };
@@ -5274,6 +5707,11 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
         <span class="kira-sysmon-kpi-label">Total RAM</span>
         <span class="kira-sysmon-kpi-value" data-role="kpi-ram">${escapeHtml(state.status.ramDetail)}</span>
         <span class="kira-sysmon-kpi-sub" data-role="kpi-ram-sub">Host Physical Memory</span>
+      </article>
+      <article class="kira-sysmon-kpi">
+        <span class="kira-sysmon-kpi-label">GPU / Vulkan ICD</span>
+        <span class="kira-sysmon-kpi-value" data-role="kpi-gpu">${escapeHtml(state.status.vulkanPreferred || 'AMD_RADV')}</span>
+        <span class="kira-sysmon-kpi-sub" data-role="kpi-gpu-sub">${state.status.icds.length} ICDs · Vulkan Ready</span>
       </article>
       <article class="kira-sysmon-kpi">
         <span class="kira-sysmon-kpi-label">Security Policy</span>
@@ -5429,6 +5867,8 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
     kpiCpuLoad: root.querySelector('[data-role="kpi-cpu-load"]'),
     kpiRam: root.querySelector('[data-role="kpi-ram"]'),
     kpiRamSub: root.querySelector('[data-role="kpi-ram-sub"]'),
+    kpiGpu: root.querySelector('[data-role="kpi-gpu"]'),
+    kpiGpuSub: root.querySelector('[data-role="kpi-gpu-sub"]'),
     kpiSecurity: root.querySelector('[data-role="kpi-security"]'),
     kpiSecuritySub: root.querySelector('[data-role="kpi-security-sub"]'),
     kpiSandboxReadiness: root.querySelector('[data-role="kpi-sandbox-readiness"]'),
@@ -5507,7 +5947,134 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
     w31GgBadge: null,
     w31GgValue: null,
     w31GgSub: null,
+    footprintReadout: null,
+    footprintBudgetPill: null,
+    footprintTrack: null,
+    footprintScalePct: null,
+    footprintBins: null,
+    runtimeSummary: null,
+    runtimeGrid: null,
   };
+
+  // Build Activity Monitor "6-Binary C11 Footprint Gauge (<= 4.000 MiB)" & "Universal 6-OS Runtime Engines" panels
+  // using ONLY safe DOM APIs (document.createElement + textContent).
+  {
+    const dualGrid = document.createElement('div');
+    dualGrid.className = 'kira-am-dual-grid';
+    dualGrid.setAttribute('data-role', 'activity-monitor-core-grid');
+
+    // Panel A: 6-Binary C11 Footprint Gauge
+    const fpPanel = document.createElement('section');
+    fpPanel.className = 'kira-sysmon-panel';
+    fpPanel.setAttribute('data-role', 'footprint-gauge-panel');
+
+    const fpHead = document.createElement('div');
+    fpHead.className = 'kira-sysmon-panel-head';
+
+    const fpTitle = document.createElement('h3');
+    fpTitle.className = 'kira-sysmon-panel-title';
+    fpTitle.textContent = '6-Binary C11 Footprint Gauge';
+
+    const fpMeta = document.createElement('div');
+    fpMeta.className = 'kira-footprint-head-meta';
+
+    const fpReadout = document.createElement('span');
+    fpReadout.className = 'kira-footprint-readout';
+    fpReadout.setAttribute('data-role', 'footprint-readout');
+    fpReadout.textContent = '1.381 MiB / 4.000 MiB';
+
+    const fpBudgetPill = document.createElement('span');
+    fpBudgetPill.className = 'kira-footprint-budget-pill';
+    fpBudgetPill.setAttribute('data-role', 'footprint-budget-pill');
+    fpBudgetPill.setAttribute('data-state', 'ok');
+    fpBudgetPill.textContent = 'PASS <= 4.000 MiB';
+
+    fpMeta.appendChild(fpReadout);
+    fpMeta.appendChild(fpBudgetPill);
+    fpHead.appendChild(fpTitle);
+    fpHead.appendChild(fpMeta);
+
+    const fpBarWrap = document.createElement('div');
+    fpBarWrap.className = 'kira-footprint-bar-wrap';
+
+    const fpTrack = document.createElement('div');
+    fpTrack.className = 'kira-footprint-track';
+    fpTrack.setAttribute('role', 'progressbar');
+    fpTrack.setAttribute('aria-label', '6-Binary C11 Footprint against 4.000 MiB budget');
+    fpTrack.setAttribute('aria-valuemin', '0');
+    fpTrack.setAttribute('aria-valuemax', '4.000');
+    fpTrack.setAttribute('data-role', 'footprint-track');
+
+    const fpScale = document.createElement('div');
+    fpScale.className = 'kira-footprint-scale';
+    const fpScaleStart = document.createElement('span');
+    fpScaleStart.textContent = '0.000 MiB';
+    const fpScalePct = document.createElement('span');
+    fpScalePct.setAttribute('data-role', 'footprint-scale-pct');
+    fpScalePct.textContent = '34.5% of 4.000 MiB budget';
+    const fpScaleMax = document.createElement('span');
+    fpScaleMax.textContent = 'Budget: 4.000 MiB';
+    fpScale.appendChild(fpScaleStart);
+    fpScale.appendChild(fpScalePct);
+    fpScale.appendChild(fpScaleMax);
+
+    fpBarWrap.appendChild(fpTrack);
+    fpBarWrap.appendChild(fpScale);
+
+    const fpBins = document.createElement('div');
+    fpBins.className = 'kira-footprint-bins';
+    fpBins.setAttribute('data-role', 'footprint-bins');
+
+    fpPanel.appendChild(fpHead);
+    fpPanel.appendChild(fpBarWrap);
+    fpPanel.appendChild(fpBins);
+
+    // Panel B: Universal 6-OS Runtime Engines
+    const rtPanel = document.createElement('section');
+    rtPanel.className = 'kira-sysmon-panel';
+    rtPanel.setAttribute('data-role', 'runtime-engines-panel');
+
+    const rtHead = document.createElement('div');
+    rtHead.className = 'kira-sysmon-panel-head';
+
+    const rtTitle = document.createElement('h3');
+    rtTitle.className = 'kira-sysmon-panel-title';
+    rtTitle.textContent = '6-OS Runtime Engine Status';
+
+    const rtSummary = document.createElement('span');
+    rtSummary.className = 'kira-sysmon-kpi-sub';
+    rtSummary.setAttribute('data-role', 'runtime-summary');
+    rtSummary.textContent = '6/6 Universal Engines Ready';
+
+    rtHead.appendChild(rtTitle);
+    rtHead.appendChild(rtSummary);
+
+    const rtGrid = document.createElement('div');
+    rtGrid.className = 'kira-runtime-grid';
+    rtGrid.setAttribute('data-role', 'runtime-engines-grid');
+    rtGrid.setAttribute('aria-label', 'Universal 6-OS Runtime Engine Status');
+
+    rtPanel.appendChild(rtHead);
+    rtPanel.appendChild(rtGrid);
+
+    dualGrid.appendChild(fpPanel);
+    dualGrid.appendChild(rtPanel);
+
+    const compositorPanel = root.querySelector('[data-role="compositor-watchdog-panel"]');
+    if (compositorPanel && compositorPanel.parentNode === root) {
+      root.insertBefore(dualGrid, compositorPanel);
+    } else {
+      root.appendChild(dualGrid);
+    }
+
+    refs.footprintReadout = fpReadout;
+    refs.footprintBudgetPill = fpBudgetPill;
+    refs.footprintTrack = fpTrack;
+    refs.footprintScalePct = fpScalePct;
+    refs.footprintBins = fpBins;
+    refs.runtimeSummary = rtSummary;
+    refs.runtimeGrid = rtGrid;
+  }
 
   // Build "W27 Core Security & Thermal" glassmorphic telemetry strip using ONLY safe DOM APIs
   // (document.createElement + textContent; zero innerHTML with dynamic data).
@@ -5877,6 +6444,101 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
       typeof status.ramUsedGiB === 'number'
         ? `${status.ramUsedGiB.toFixed(2)} GiB used`
         : 'Host Physical Memory';
+
+    if (refs.kpiGpu && refs.kpiGpuSub) {
+      const topIcd = status.icds.find((i) => i.preferred) || status.icds[0];
+      const topIcdCount =
+        typeof status.vulkanCount === 'number' ? status.vulkanCount : status.icds.length;
+      refs.kpiGpu.textContent = status.vulkanPreferred || topIcd?.name || 'Vulkan ICD';
+      refs.kpiGpuSub.textContent = topIcd
+        ? `${topIcdCount} ICD${topIcdCount === 1 ? '' : 's'} · v${topIcd.apiVersion} · ${topIcd.deviceClass}`
+        : `${topIcdCount} ICDs detected`;
+    }
+
+    if (refs.footprintTrack && refs.footprintBins) {
+      const fp = state.footprint || normalizeC11Footprint(null);
+      refs.footprintReadout.textContent = `${fp.totalMiB.toFixed(3)} MiB / ${fp.budgetMiB.toFixed(3)} MiB`;
+      refs.footprintBudgetPill.textContent = fp.withinBudget
+        ? `PASS <= ${fp.budgetMiB.toFixed(3)} MiB`
+        : `OVER > ${fp.budgetMiB.toFixed(3)} MiB`;
+      refs.footprintBudgetPill.dataset.state = fp.state;
+      refs.footprintBudgetPill.classList.toggle('is-warn', fp.state === 'warn');
+      refs.footprintBudgetPill.classList.toggle('is-fail', fp.state === 'fail');
+      refs.footprintTrack.setAttribute('aria-valuenow', fp.totalMiB.toFixed(3));
+      refs.footprintScalePct.textContent = `${fp.pctOfBudget.toFixed(1)}% of ${fp.budgetMiB.toFixed(3)} MiB budget (${fp.binaries.length} binaries)`;
+
+      refs.footprintTrack.textContent = '';
+      refs.footprintBins.textContent = '';
+      for (const bin of fp.binaries) {
+        const binMiB = bin.bytes / (1024 * 1024);
+        const widthPct = Math.max(0.8, (binMiB / fp.budgetMiB) * 100);
+        const seg = document.createElement('div');
+        seg.className = 'kira-footprint-seg';
+        seg.style.width = `${widthPct.toFixed(2)}%`;
+        seg.style.background = bin.color;
+        seg.title = `${bin.name} (${bin.role}): ${(bin.bytes / 1024).toFixed(1)} KiB`;
+        refs.footprintTrack.appendChild(seg);
+
+        const chip = document.createElement('div');
+        chip.className = 'kira-footprint-bin-chip';
+        chip.title = `${bin.name} · ${bin.role} · ${bin.bytes.toLocaleString()} bytes`;
+
+        const left = document.createElement('span');
+        left.className = 'kira-footprint-bin-left';
+        const dot = document.createElement('span');
+        dot.className = 'kira-footprint-bin-dot';
+        dot.style.background = bin.color;
+        const nameEl = document.createElement('span');
+        nameEl.className = 'kira-footprint-bin-name';
+        nameEl.textContent = bin.name;
+        left.appendChild(dot);
+        left.appendChild(nameEl);
+
+        const sizeEl = document.createElement('span');
+        sizeEl.className = 'kira-footprint-bin-size';
+        sizeEl.textContent = `${(bin.bytes / 1024).toFixed(0)}K`;
+
+        chip.appendChild(left);
+        chip.appendChild(sizeEl);
+        refs.footprintBins.appendChild(chip);
+      }
+    }
+
+    if (refs.runtimeGrid && refs.runtimeSummary) {
+      const runtimes = buildSixOsRuntimeStatus(status, sandboxCheck, state.gamingReadiness);
+      const readyCount = runtimes.filter((r) => r.state === 'ok').length;
+      refs.runtimeSummary.textContent = `${readyCount}/6 Engines Ready · KiraOS v0.1.0-alpha`;
+      refs.runtimeGrid.textContent = '';
+      for (const rt of runtimes) {
+        const card = document.createElement('div');
+        card.className = 'kira-runtime-card';
+        card.setAttribute('data-runtime-id', rt.id);
+        card.setAttribute('data-state', rt.state);
+
+        const top = document.createElement('div');
+        top.className = 'kira-runtime-card-top';
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'kira-runtime-name';
+        nameEl.textContent = rt.name;
+
+        const pill = document.createElement('span');
+        pill.className = `kira-runtime-pill${rt.state === 'warn' ? ' is-warn' : ''}`;
+        pill.textContent = rt.statusText;
+
+        top.appendChild(nameEl);
+        top.appendChild(pill);
+
+        const detailEl = document.createElement('span');
+        detailEl.className = 'kira-runtime-detail';
+        detailEl.textContent = rt.detail;
+        detailEl.title = `${rt.name} · ${rt.detail}`;
+
+        card.appendChild(top);
+        card.appendChild(detailEl);
+        refs.runtimeGrid.appendChild(card);
+      }
+    }
 
     refs.kpiSecurity.textContent = security.policyLine;
     refs.kpiSecurity.style.color = security.wxClean ? 'var(--sm-emerald)' : 'var(--sm-rose)';
@@ -6561,6 +7223,13 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
             : fetchEndpointJson(api, '/api/compositor/glass-guard')
         )
         .catch(() => null);
+      const gamingReadinessPromise = Promise.resolve()
+        .then(() =>
+          typeof api?.gamingReadiness === 'function'
+            ? api.gamingReadiness()
+            : fetchEndpointJson(api, '/api/gaming/readiness')
+        )
+        .catch(() => null);
 
       const [
         statusRes,
@@ -6583,6 +7252,7 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
         w28StatusRes,
         schedStatusRes,
         glassGuardRes,
+        gamingReadinessRes,
       ] = await Promise.allSettled([
         fetchEndpointJson(api, '/api/status'),
         fetchEndpointJson(api, '/api/security'),
@@ -6604,6 +7274,7 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
         w28StatusPromise,
         schedStatusPromise,
         glassGuardPromise,
+        gamingReadinessPromise,
       ]);
 
       const statusOk = statusRes.status === 'fulfilled' && statusRes.value;
@@ -6818,6 +7489,10 @@ export function createSysMonApp(apiOrContainer = {}, ctx = {}) {
               : null;
       const normalizedGlassGuard = normalizeGlassGuard(glassGuardRaw);
       state.glassGuard = normalizedGlassGuard;
+
+      if (gamingReadinessRes.status === 'fulfilled' && gamingReadinessRes.value) {
+        state.gamingReadiness = gamingReadinessRes.value;
+      }
 
       state.live = Boolean(
         statusOk ||

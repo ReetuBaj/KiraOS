@@ -81,10 +81,18 @@ extern int fcntl(int fd, int cmd, ...);
 #ifndef SYS_arch_prctl
 #define SYS_arch_prctl 158
 #endif
-#define KIRA_ARCH_SHSTK_STATUS 0x5001UL
-#define KIRA_ARCH_SHSTK_ENABLE 0x5002UL
-#define KIRA_ARCH_SHSTK_LOCK   0x5004UL
+#ifndef KIRA_ARCH_SHSTK_ENABLE
+#define KIRA_ARCH_SHSTK_ENABLE 0x5001UL
+#endif
+#ifndef KIRA_ARCH_SHSTK_LOCK
+#define KIRA_ARCH_SHSTK_LOCK   0x5003UL
+#endif
+#ifndef KIRA_ARCH_SHSTK_STATUS
+#define KIRA_ARCH_SHSTK_STATUS 0x5005U
+#endif
+#ifndef KIRA_ARCH_SHSTK_SHSTK
 #define KIRA_ARCH_SHSTK_SHSTK  1UL
+#endif
 #ifdef __X32_SYSCALL_BIT
 #define KIRA_X32_SYSCALL_BIT ((uint32_t)__X32_SYSCALL_BIT)
 #else
@@ -453,8 +461,16 @@ int kira_kabi_lock_shstk(bool *out_locked) {
     }
 
 #if defined(__x86_64__)
+    /*
+     * Never call ARCH_SHSTK_ENABLE from inside a returning C stack frame:
+     * enabling a fresh shadow stack mid-call causes the next RET to mismatch
+     * the empty shadow stack and raise hardware #CP -> SIGSEGV (SEGV_CPERR).
+     * Rely on ELF .note.gnu.property (-Wl,-z,shstk) for _start-time enablement,
+     * and only lock the shadow stack if ARCH_SHSTK_STATUS reports it active.
+     */
+    unsigned long features = 0UL;
     errno = 0;
-    if (syscall(SYS_arch_prctl, KIRA_ARCH_SHSTK_ENABLE, KIRA_ARCH_SHSTK_SHSTK) != 0) {
+    if (syscall(SYS_arch_prctl, (unsigned long)KIRA_ARCH_SHSTK_STATUS, &features) != 0) {
         int err = errno;
         if (err == EINVAL || err == ENOSYS || err == EPERM || err == EOPNOTSUPP) {
             return 0;
@@ -462,8 +478,12 @@ int kira_kabi_lock_shstk(bool *out_locked) {
         return -err;
     }
 
+    if ((features & KIRA_ARCH_SHSTK_SHSTK) == 0UL) {
+        return 0;
+    }
+
     errno = 0;
-    if (syscall(SYS_arch_prctl, KIRA_ARCH_SHSTK_LOCK, KIRA_ARCH_SHSTK_SHSTK) != 0) {
+    if (syscall(SYS_arch_prctl, (unsigned long)KIRA_ARCH_SHSTK_LOCK, KIRA_ARCH_SHSTK_SHSTK) != 0) {
         int err = errno;
         if (err == EINVAL || err == ENOSYS || err == EPERM || err == EOPNOTSUPP) {
             return 0;
