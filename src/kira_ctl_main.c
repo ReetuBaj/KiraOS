@@ -5128,7 +5128,7 @@ static int cmd_selftest(void) {
             return 1;
         }
         static const struct {
-            char data[8];
+            char data[16];
             uint8_t len;
             uint16_t off;
             char want[16];
