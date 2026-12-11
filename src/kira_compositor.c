@@ -294,6 +294,80 @@ static char g_spot_buf[80] = "";
 static char g_status_override[128] = "";
 static const char *g_ipc_sock = "/run/kira-ipc.sock";
 static const char *g_backend_name = "headless";
+
+#define KCOMP_MAX_EVDEV 32
+
+typedef struct {
+    bool alsa_ready;
+    bool pipewire_ready;
+    char summary[32];
+} kcomp_audio_status_t;
+
+static kcomp_audio_status_t g_audio_status = { false, false, "none" };
+
+static void kcomp_probe_audio_hw(kcomp_audio_status_t *st) {
+    if (!st) return;
+    memset(st, 0, sizeof(*st));
+
+    for (int i = 0; i < 8; i++) {
+        char snd_path[32];
+        snprintf(snd_path, sizeof(snd_path), "/dev/snd/controlC%d", i);
+        if (access(snd_path, R_OK) == 0) {
+            st->alsa_ready = true;
+            break;
+        }
+    }
+
+    const char *xdg_rt = getenv("XDG_RUNTIME_DIR");
+    if (xdg_rt && xdg_rt[0] == '/') {
+        char pw_path[256];
+        int n = snprintf(pw_path, sizeof(pw_path), "%s/pipewire-0", xdg_rt);
+        if (n > 0 && (size_t)n < sizeof(pw_path) && access(pw_path, R_OK) == 0) {
+            st->pipewire_ready = true;
+        }
+    }
+    if (!st->pipewire_ready) {
+        char pw_path[64];
+        snprintf(pw_path, sizeof(pw_path), "/run/user/%u/pipewire-0", (unsigned)geteuid());
+        if (access(pw_path, R_OK) == 0) {
+            st->pipewire_ready = true;
+        }
+    }
+    if (!st->pipewire_ready && access("/run/pipewire/pipewire-0", R_OK) == 0) {
+        st->pipewire_ready = true;
+    }
+
+    if (st->pipewire_ready && st->alsa_ready) {
+        snprintf(st->summary, sizeof(st->summary), "pipewire+alsa");
+    } else if (st->pipewire_ready) {
+        snprintf(st->summary, sizeof(st->summary), "pipewire");
+    } else if (st->alsa_ready) {
+        snprintf(st->summary, sizeof(st->summary), "alsa");
+    } else {
+        snprintf(st->summary, sizeof(st->summary), "none");
+    }
+}
+
+static bool kcomp_evdev_bit_set(const unsigned char *bits, size_t nbytes, unsigned int bit) {
+    size_t idx = (size_t)(bit / 8U);
+    if (idx >= nbytes) return false;
+    return (bits[idx] & (unsigned char)(1U << (bit % 8U))) != 0U;
+}
+
+static bool kcomp_evdev_probe_caps(int fd, bool *has_key, bool *has_rel, bool *has_abs) {
+    unsigned char evbits[(EV_MAX + 7U) / 8U + 1U];
+    memset(evbits, 0, sizeof(evbits));
+    if (ioctl(fd, EVIOCGBIT(0, sizeof(evbits)), evbits) < 0) {
+        return false;
+    }
+    bool k = kcomp_evdev_bit_set(evbits, sizeof(evbits), EV_KEY);
+    bool r = kcomp_evdev_bit_set(evbits, sizeof(evbits), EV_REL);
+    bool a = kcomp_evdev_bit_set(evbits, sizeof(evbits), EV_ABS);
+    if (has_key) *has_key = k;
+    if (has_rel) *has_rel = r;
+    if (has_abs) *has_abs = a;
+    return k || r || a;
+}
 static kira_chart_series_t g_spark_series;
 static bool g_spark_inited = false;
 
@@ -536,8 +610,8 @@ static void kcomp_render_frame(u32 W, u32 H) {
     kira_notify_init(&nc);
     char notify_body[KIRA_NOTIFY_BODY_MAX];
     snprintf(notify_body, sizeof(notify_body),
-             "v0.1.0-alpha %s | %ld CPU | %llu/%llu MB",
-             g_backend_name, cpu_cnt, proc_used_mb, proc_total_mb);
+             "v0.1.0-alpha %s | Aud:%s | %ld CPU | %llu/%llu MB",
+             g_backend_name, g_audio_status.summary, cpu_cnt, proc_used_mb, proc_total_mb);
     (void)kira_notify_post(&nc, "kira-compositor", "KiraOS v0.1.0-alpha", notify_body,
                            KIRA_NOTIFY_PRIO_NORMAL, 1000ULL, 5000ULL);
     size_t unread_cnt = kira_notify_unread_count(&nc);
@@ -1172,25 +1246,33 @@ int main(int argc, char **argv) {
     bool drma_vrr_avail = false;
 
     if (!ppm_out) {
-        kira_drma_ioctl_ctx_t drma_ctx;
-        if (kira_drma_ioctl_open(&drma_ctx, KIRA_DRMA_IOCTL_DEFAULT_DEV) == 0) {
-            drma_atomic_avail = drma_ctx.atomic_capable;
-            drma_vrr_avail = drma_ctx.vrr_capable;
-            if (drma_atomic_avail) {
-                printf("[kira-compositor] Probed Linux DRM Atomic KMS %s (atomic=yes vrr=%s async_flip=%s)\n",
-                       KIRA_DRMA_IOCTL_DEFAULT_DEV,
-                       drma_vrr_avail ? "yes" : "no",
-                       drma_ctx.async_flip_capable ? "yes" : "no");
+        for (int ci = 0; ci < 8; ci++) {
+            char card_path[32];
+            snprintf(card_path, sizeof(card_path), "/dev/dri/card%d", ci);
+            kira_drma_ioctl_ctx_t drma_ctx;
+            if (kira_drma_ioctl_open(&drma_ctx, card_path) == 0) {
+                bool is_atomic = drma_ctx.atomic_capable;
+                bool is_vrr = drma_ctx.vrr_capable;
+                bool is_async = drma_ctx.async_flip_capable;
+                /* Close probe fd cleanly before dumb-buffer scanout open to avoid DRM master contention */
+                kira_drma_ioctl_close(&drma_ctx);
+                if (is_atomic) {
+                    drma_atomic_avail = true;
+                    drma_vrr_avail = is_vrr;
+                    printf("[kira-compositor] Probed Linux DRM Atomic KMS %s (atomic=yes vrr=%s async_flip=%s)\n",
+                           card_path,
+                           drma_vrr_avail ? "yes" : "no",
+                           is_async ? "yes" : "no");
+                    break;
+                }
             }
-            /* Close probe fd cleanly before dumb-buffer scanout open to avoid DRM master contention */
-            kira_drma_ioctl_close(&drma_ctx);
         }
     }
 
     kira_drm_display_t drm_disp;
     memset(&drm_disp, 0, sizeof(drm_disp));
     if (!ppm_out) {
-        if (kira_drm_open(&drm_disp, KIRA_DRMA_IOCTL_DEFAULT_DEV) == 0 && drm_disp.pixels) {
+        if (kira_drm_open(&drm_disp, NULL) == 0 && drm_disp.pixels) {
             size_t row_bytes = (size_t)drm_disp.width * sizeof(u32);
             bool valid_dims = (drm_disp.width >= KCOMP_MIN_W && drm_disp.height >= KCOMP_MIN_H &&
                                row_bytes / sizeof(u32) == (size_t)drm_disp.width);
@@ -1205,8 +1287,15 @@ int main(int argc, char **argv) {
                 hw_pitch = (size_t)drm_disp.pitch;
                 fb_bytes = drm_bytes;
                 g_backend_name = "drm";
+                char drm_dev_label[64] = "/dev/dri/card*";
+                char fd_link[64];
+                snprintf(fd_link, sizeof(fd_link), "/proc/self/fd/%d", drm_disp.fd);
+                ssize_t rlen = readlink(fd_link, drm_dev_label, sizeof(drm_dev_label) - 1U);
+                if (rlen > 0) {
+                    drm_dev_label[(size_t)rlen] = '\0';
+                }
                 printf("[kira-compositor] Attached to live Linux DRM/KMS %s (%ux%ux32 pitch=%zu atomic=%s vrr=%s)\n",
-                       KIRA_DRMA_IOCTL_DEFAULT_DEV, W, H, hw_pitch,
+                       drm_dev_label, W, H, hw_pitch,
                        drma_atomic_avail ? "yes" : "no",
                        drma_vrr_avail ? "yes" : "no");
             } else {
@@ -1293,6 +1382,12 @@ int main(int argc, char **argv) {
         render_buf = hw_fb;
     }
 
+    kcomp_probe_audio_hw(&g_audio_status);
+    printf("[kira-compositor] Hardware audio probe: %s (alsa=%s pipewire=%s)\n",
+           g_audio_status.summary,
+           g_audio_status.alsa_ready ? "ready" : "absent",
+           g_audio_status.pipewire_ready ? "ready" : "absent");
+
     fb_init(render_buf, W, H);
     ksdf_init();
     kico_init();
@@ -1331,20 +1426,42 @@ int main(int argc, char **argv) {
         printf("[kira-compositor] Rendered %ux%ux32 Silk-Aurora Glass Desktop -> %s\n", W, H, ppm_out);
     } else if (!heap_buf) {
         /* Live hardware DRM/fb0 mode: stay resident until SIGTERM/SIGINT */
-        int ev_fds[8];
+        int ev_fds[KCOMP_MAX_EVDEV];
         int n_ev = 0;
-        for (int i = 0; i < 8; i++) {
+        int n_kbd = 0, n_rel = 0, n_abs = 0;
+        for (int i = 0; i < KCOMP_MAX_EVDEV; i++) {
             char pbuf[32];
             snprintf(pbuf, sizeof(pbuf), "/dev/input/event%d", i);
             int fd = open(pbuf, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-            if (fd >= 0) ev_fds[n_ev++] = fd;
+            if (fd < 0) continue;
+            bool hk = false, hr = false, ha = false;
+            if (kcomp_evdev_probe_caps(fd, &hk, &hr, &ha)) {
+                ev_fds[n_ev++] = fd;
+                if (hk) n_kbd++;
+                if (hr) n_rel++;
+                if (ha) n_abs++;
+            } else {
+                close(fd);
+            }
         }
+        printf("[kira-compositor] Discovered %d evdev input devices (/dev/input/event0..31: key=%d rel=%d abs=%d)\n",
+               n_ev, n_kbd, n_rel, n_abs);
         while (!g_stop) {
             bool dirty = false;
             for (int i = 0; i < n_ev; i++) {
+                if (ev_fds[i] < 0) continue;
                 struct input_event ev;
-                while (read(ev_fds[i], &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
-                    if (kcomp_process_evdev(&ev, W, H)) dirty = true;
+                for (;;) {
+                    ssize_t r = read(ev_fds[i], &ev, sizeof(ev));
+                    if (r == (ssize_t)sizeof(ev)) {
+                        if (kcomp_process_evdev(&ev, W, H)) dirty = true;
+                    } else {
+                        if (r == 0 || (r < 0 && errno == ENODEV)) {
+                            close(ev_fds[i]);
+                            ev_fds[i] = -1;
+                        }
+                        break;
+                    }
                 }
             }
             if (dirty && !g_stop) {
@@ -1354,7 +1471,7 @@ int main(int argc, char **argv) {
             if (!g_stop) usleep(16000);
         }
         for (int i = 0; i < n_ev; i++) {
-            close(ev_fds[i]);
+            if (ev_fds[i] >= 0) close(ev_fds[i]);
         }
     } else {
         printf("[kira-compositor] SELFTEST PASS (%ux%ux32 headless framebuffer rendered cleanly)\n", W, H);

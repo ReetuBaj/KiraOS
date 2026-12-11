@@ -26,6 +26,14 @@ GAMEMODE_BIN=""
 SHADER_CACHE_SLUG=""
 GAME_SHADER_CACHE_DIR=""
 GAME_MESA_CACHE=""
+RENDERER_MODE="auto"
+SELECTED_RENDERER="wined3d"
+RENDERER_REASON="not probed"
+VULKAN_HW_CAPABLE="no"
+VULKAN_API_VERSION=""
+VULKAN_DEVICE_NAME=""
+LOW_RAM_SUSPEND="no"
+SUSPENDED_PIDS=()
 
 usage() {
     cat <<EOF
@@ -42,9 +50,10 @@ Usage:
   $(basename "$0") --w30-check
   $(basename "$0") --w31-check [--json]
   $(basename "$0") --preflight-dxvk <cache_path> [--quarantine] [--json]
-  $(basename "$0") [--shader-cache <game_slug>] --dry-run [<game.exe> [game args...]]
-  $(basename "$0") [--shader-cache <game_slug>] --json [<game.exe> [game args...]]
-  $(basename "$0") [--shader-cache <game_slug>] <game.exe> [game args...]
+  $(basename "$0") [--renderer <auto|dxvk|wined3d>] [--low-ram-suspend] [--shader-cache <game_slug>] --plan [--json] [<game.exe> [game args...]]
+  $(basename "$0") [--renderer <auto|dxvk|wined3d>] [--low-ram-suspend] [--shader-cache <game_slug>] --dry-run [<game.exe> [game args...]]
+  $(basename "$0") [--renderer <auto|dxvk|wined3d>] [--low-ram-suspend] [--shader-cache <game_slug>] --json [<game.exe> [game args...]]
+  $(basename "$0") [--renderer <auto|dxvk|wined3d>] [--low-ram-suspend] [--shader-cache <game_slug>] <game.exe> [game args...]
   $(basename "$0") --help
 
 Options:
@@ -71,6 +80,16 @@ Options:
                                 file via ./build/kira-run before launching Wine/DXVK.
   --quarantine                  Quarantine a corrupt .dxvk-cache file when used with
                                 --preflight-dxvk.
+  --renderer <auto|dxvk|wined3d>
+                                Graphics translation backend (default: auto).
+                                auto probes Vulkan 1.1+ hardware GPU support via
+                                vulkaninfo/ICD manifests and falls back to wined3d
+                                (OpenGL) on software-only or legacy integrated GPUs.
+  --low-ram-suspend             Pause user-owned background kira-shell / chromium
+                                helper processes via SIGSTOP before launch and
+                                guarantee SIGCONT resume on exit/interrupt.
+  --plan [--json] [<game.exe>]  Print launch plan including renderer_mode and
+                                selected_renderer (optionally as JSON).
   --dry-run [<game.exe>]        Resolve per-game prefix, environment variables, and
                                 exact launch command without executing the game.
   --json [<game.exe>]           Emit a structured JSON launch plan and host readiness
@@ -390,8 +409,257 @@ detect_gamemode() {
     fi
 }
 
+validate_renderer_mode() {
+    local val="${1:-}"
+    case "$val" in
+        auto|dxvk|wined3d)
+            return 0
+            ;;
+        *)
+            echo "Error: invalid renderer '${val}' for --renderer. Expected one of: auto, dxvk, wined3d." >&2
+            exit 1
+            ;;
+    esac
+}
+
+apply_renderer_env() {
+    if [[ "$SELECTED_RENDERER" == "dxvk" ]]; then
+        unset PROTON_USE_WINED3D || true
+        export DXVK_ASYNC=1
+    else
+        export PROTON_USE_WINED3D=1
+        export DXVK_ASYNC=0
+    fi
+}
+
+detect_vulkan_renderer() {
+    local log_diagnostic="${1:-no}"
+    VULKAN_HW_CAPABLE="no"
+    VULKAN_API_VERSION=""
+    VULKAN_DEVICE_NAME=""
+
+    local sw_only="no"
+    local hw_icd_count=0
+    local sw_icd_count=0
+    local icd_list=("${VULKAN_ICDS[@]}")
+
+    if [[ "${#icd_list[@]}" -eq 0 ]]; then
+        local dir f
+        for dir in "/usr/share/vulkan/icd.d" "/etc/vulkan/icd.d"; do
+            if [[ -d "$dir" ]]; then
+                while IFS= read -r -d '' f; do
+                    icd_list+=("$f")
+                done < <(find "$dir" -maxdepth 1 -type f -name '*.json' -print0 2>/dev/null | sort -z)
+            fi
+        done
+    fi
+
+    local icd_file icd_base icd_content api_maj api_min
+    for icd_file in "${icd_list[@]}"; do
+        [[ -r "$icd_file" ]] || continue
+        icd_base="$(basename "$icd_file" | tr '[:upper:]' '[:lower:]')"
+        icd_content="$(tr '[:upper:]' '[:lower:]' < "$icd_file" 2>/dev/null || true)"
+        if [[ "$icd_base" =~ (lvp_icd|lavapipe|llvmpipe|swiftshader) ]]             || [[ "$icd_content" =~ (libvulkan_lvp|lavapipe|llvmpipe|swiftshader) ]]; then
+            sw_icd_count=$((sw_icd_count + 1))
+            continue
+        fi
+        local api_ver_re='"api_version"[[:space:]]*:[[:space:]]*"([0-9]+)\.([0-9]+)'
+        if [[ "$icd_content" =~ $api_ver_re ]]; then
+            api_maj="${BASH_REMATCH[1]}"
+            api_min="${BASH_REMATCH[2]}"
+            if (( api_maj < 1 || (api_maj == 1 && api_min < 1) )); then
+                continue
+            fi
+        fi
+        if [[ "$icd_base" =~ (radeon|radv|amd|intel|anv|hasvk|nvidia|nouveau|nvk|panfrost|freedreno|turnip|broadcom|v3dv|virtio) ]]             || [[ "$icd_content" =~ (radeon|radv|amd|intel|anv|hasvk|nvidia|nouveau|nvk|panfrost|freedreno|turnip|broadcom|v3dv|virtio) ]]; then
+            hw_icd_count=$((hw_icd_count + 1))
+        fi
+    done
+
+    local vk_summary_checked="no"
+    if command -v vulkaninfo >/dev/null 2>&1; then
+        local vk_summary=""
+        vk_summary="$(vulkaninfo --summary 2>/dev/null || true)"
+        if [[ -n "$vk_summary" ]]; then
+            local probe_result=""
+            probe_result="$(printf '%s
+' "$vk_summary" | awk '
+                function eval_gpu() {
+                    if (!in_gpu) return
+                    total_gpus++
+                    low_name = tolower(dev_name)
+                    low_drv  = tolower(drv_name " " drv_id)
+                    low_type = toupper(dev_type)
+                    is_sw = 0
+                    if (low_type ~ /PHYSICAL_DEVICE_TYPE_CPU/ || low_name ~ /(llvmpipe|lavapipe|swiftshader)/ || low_drv ~ /(llvmpipe|lavapipe|swiftshader)/) {
+                        is_sw = 1
+                    }
+                    if (is_sw) {
+                        sw_gpus++
+                        return
+                    }
+                    ver_ok = 0
+                    if (match(api_ver, /[0-9]+\.[0-9]+/)) {
+                        ver_str = substr(api_ver, RSTART, RLENGTH)
+                        split(ver_str, parts, ".")
+                        maj = parts[1] + 0
+                        min = parts[2] + 0
+                        if (maj > 1 || (maj == 1 && min >= 1)) {
+                            ver_ok = 1
+                        }
+                    } else if (api_ver == "") {
+                        ver_ok = 1
+                    }
+                    is_hw = 0
+                    if (low_type ~ /PHYSICAL_DEVICE_TYPE_(INTEGRATED_GPU|DISCRETE_GPU)/) {
+                        is_hw = 1
+                    } else if (low_name ~ /(radv|anv|nvidia|radeon|intel|geforce|rtx|gtx|nvk|amd|turnip|v3dv)/ || low_drv ~ /(radv|anv|nvidia|intel|mesa_radv|mesa_anv|proprietary)/) {
+                        is_hw = 1
+                    }
+                    if (is_hw && ver_ok && !found_hw) {
+                        found_hw = 1
+                        hw_ver = ver_str
+                        hw_name = dev_name
+                    }
+                }
+                /^[[:space:]]*GPU[0-9]+:/ {
+                    eval_gpu()
+                    in_gpu = 1
+                    api_ver = ""; dev_type = ""; dev_name = ""; drv_id = ""; drv_name = ""
+                    next
+                }
+                in_gpu && /^[[:space:]]*apiVersion[[:space:]]*=/ {
+                    sub(/^[^=]*=[[:space:]]*/, "", $0)
+                    api_ver = $0
+                    next
+                }
+                in_gpu && /^[[:space:]]*deviceType[[:space:]]*=/ {
+                    sub(/^[^=]*=[[:space:]]*/, "", $0)
+                    dev_type = $0
+                    next
+                }
+                in_gpu && /^[[:space:]]*deviceName[[:space:]]*=/ {
+                    sub(/^[^=]*=[[:space:]]*/, "", $0)
+                    dev_name = $0
+                    next
+                }
+                in_gpu && /^[[:space:]]*driverID[[:space:]]*=/ {
+                    sub(/^[^=]*=[[:space:]]*/, "", $0)
+                    drv_id = $0
+                    next
+                }
+                in_gpu && /^[[:space:]]*driverName[[:space:]]*=/ {
+                    sub(/^[^=]*=[[:space:]]*/, "", $0)
+                    drv_name = $0
+                    next
+                }
+                END {
+                    eval_gpu()
+                    printf "%d|%d|%d|%s|%s\n", total_gpus + 0, found_hw + 0, sw_gpus + 0, hw_ver, hw_name
+                }
+            ')"
+            local total_gpus found_hw sw_gpus hw_ver hw_name
+            IFS='|' read -r total_gpus found_hw sw_gpus hw_ver hw_name <<< "$probe_result"
+            if [[ "${total_gpus:-0}" -gt 0 ]]; then
+                vk_summary_checked="yes"
+                if [[ "${found_hw:-0}" -eq 1 ]]; then
+                    VULKAN_HW_CAPABLE="yes"
+                    VULKAN_API_VERSION="${hw_ver:-}"
+                    VULKAN_DEVICE_NAME="${hw_name:-}"
+                elif [[ "${sw_gpus:-0}" -gt 0 ]]; then
+                    VULKAN_HW_CAPABLE="no"
+                    sw_only="yes"
+                else
+                    VULKAN_HW_CAPABLE="no"
+                fi
+            fi
+        fi
+    fi
+
+    if [[ "$vk_summary_checked" == "no" ]]; then
+        if [[ "$HARDWARE_GPU_PRESENT" == "yes" ]] && [[ "$hw_icd_count" -gt 0 ]]; then
+            VULKAN_HW_CAPABLE="yes"
+        else
+            VULKAN_HW_CAPABLE="no"
+            if [[ "$sw_icd_count" -gt 0 ]] && [[ "$hw_icd_count" -eq 0 ]]; then
+                sw_only="yes"
+            fi
+        fi
+    fi
+
+    case "$RENDERER_MODE" in
+        dxvk)
+            SELECTED_RENDERER="dxvk"
+            RENDERER_REASON="forced via --renderer dxvk"
+            ;;
+        wined3d)
+            SELECTED_RENDERER="wined3d"
+            RENDERER_REASON="forced via --renderer wined3d (OpenGL)"
+            ;;
+        auto)
+            if [[ "$VULKAN_HW_CAPABLE" == "yes" ]]; then
+                SELECTED_RENDERER="dxvk"
+                RENDERER_REASON="hardware Vulkan 1.1+ GPU detected${VULKAN_DEVICE_NAME:+ (${VULKAN_DEVICE_NAME}${VULKAN_API_VERSION:+, Vulkan ${VULKAN_API_VERSION}})}"
+            else
+                SELECTED_RENDERER="wined3d"
+                if [[ "$sw_only" == "yes" ]]; then
+                    RENDERER_REASON="only software Vulkan (llvmpipe/lavapipe) detected; automatic integrated-GPU OpenGL fallback to wined3d"
+                else
+                    RENDERER_REASON="hardware Vulkan 1.1+ GPU unavailable or incomplete; automatic integrated-GPU OpenGL fallback to wined3d"
+                fi
+            fi
+            ;;
+    esac
+
+    apply_renderer_env
+
+    if [[ "$log_diagnostic" == "yes" ]] && [[ "$RENDERER_MODE" == "auto" ]] && [[ "$SELECTED_RENDERER" == "wined3d" ]]; then
+        echo "[kira-proton] Info: ${RENDERER_REASON} (exporting PROTON_USE_WINED3D=1 DXVK_ASYNC=0)." >&2
+    fi
+}
+
+resume_low_ram_processes() {
+    if [[ "${#SUSPENDED_PIDS[@]}" -eq 0 ]]; then
+        return 0
+    fi
+    local pid resumed=0
+    for pid in "${SUSPENDED_PIDS[@]}"; do
+        if kill -0 "$pid" 2>/dev/null; then
+            if kill -CONT "$pid" 2>/dev/null; then
+                resumed=$((resumed + 1))
+            fi
+        fi
+    done
+    echo "[kira-proton] --low-ram-suspend: resumed ${resumed} background helper process(es) via SIGCONT." >&2
+    SUSPENDED_PIDS=()
+}
+
+suspend_low_ram_processes() {
+    SUSPENDED_PIDS=()
+    trap resume_low_ram_processes EXIT INT TERM
+
+    local uid pid comm
+    uid="$(id -u)"
+    while read -r pid comm; do
+        [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]] || continue
+        if [[ "$pid" -eq "$$" || "$pid" -eq "$PPID" ]]; then
+            continue
+        fi
+        case "$comm" in
+            kira-shell|chromium|chromium-browse|chromium-helper|chrome)
+                if kill -STOP "$pid" 2>/dev/null; then
+                    SUSPENDED_PIDS+=("$pid")
+                fi
+                ;;
+        esac
+    done < <(ps -u "$uid" -o pid=,comm= 2>/dev/null || true)
+
+    echo "[kira-proton] --low-ram-suspend: paused ${#SUSPENDED_PIDS[@]} background kira-shell/chromium process(es) via SIGSTOP." >&2
+}
+
 detect_all() {
     detect_vulkan_and_gpu
+    detect_vulkan_renderer
     detect_proton
     detect_wine
     detect_dxvk
@@ -437,6 +705,8 @@ print_check_env() {
 
     echo "DXVK (D3D9-11->VK)  : ${DXVK_STATUS}"
     echo "VKD3D-Proton (DX12) : ${VKD3D_STATUS}"
+    echo "Renderer Mode       : ${RENDERER_MODE} (renderer_mode=${RENDERER_MODE})"
+    echo "Selected Renderer   : ${SELECTED_RENDERER} (selected_renderer=${SELECTED_RENDERER}; ${RENDERER_REASON})"
 
     if [[ -n "$MANGOHUD_BIN" ]]; then
         echo "MangoHud Overlay    : READY (${MANGOHUD_BIN})"
@@ -514,6 +784,7 @@ prepare_launch_context() {
     export VKD3D_SHADER_CACHE_PATH="$GAME_VKD3D_CACHE"
     export MESA_SHADER_CACHE_DIR="$GAME_MESA_CACHE"
     export PIPEWIRE_LATENCY="256/48000"
+    apply_renderer_env
 
     STEAM_CLIENT_DIR="${HOME}/.local/share/Steam"
     if [[ ! -d "$STEAM_CLIENT_DIR" ]] && [[ -d "${HOME}/.steam/root" ]]; then
@@ -591,6 +862,12 @@ run_json_plan() {
         KIRA_JSON_VKD3D_CACHE="$GAME_VKD3D_CACHE" \
         KIRA_JSON_MESA_CACHE="$GAME_MESA_CACHE" \
         KIRA_JSON_SELECTED_RUNTIME="$SELECTED_RUNTIME" \
+        KIRA_JSON_RENDERER_MODE="$RENDERER_MODE" \
+        KIRA_JSON_SELECTED_RENDERER="$SELECTED_RENDERER" \
+        KIRA_JSON_RENDERER_REASON="$RENDERER_REASON" \
+        KIRA_JSON_DXVK_ASYNC="${DXVK_ASYNC:-0}" \
+        KIRA_JSON_PROTON_USE_WINED3D="${PROTON_USE_WINED3D:-}" \
+        KIRA_JSON_LOW_RAM_SUSPEND="$LOW_RAM_SUSPEND" \
         KIRA_JSON_VULKAN_ICD_COUNT="$icd_count" \
         KIRA_JSON_HAS_PROTON="$has_proton" \
         KIRA_JSON_HAS_WINE="$has_wine" \
@@ -617,6 +894,12 @@ payload = {
     "vkd3d_shader_cache_path": os.environ["KIRA_JSON_VKD3D_CACHE"],
     "mesa_shader_cache_dir": os.environ["KIRA_JSON_MESA_CACHE"],
     "selected_runtime": os.environ["KIRA_JSON_SELECTED_RUNTIME"],
+    "renderer_mode": os.environ["KIRA_JSON_RENDERER_MODE"],
+    "selected_renderer": os.environ["KIRA_JSON_SELECTED_RENDERER"],
+    "renderer_reason": os.environ["KIRA_JSON_RENDERER_REASON"],
+    "dxvk_async": os.environ["KIRA_JSON_DXVK_ASYNC"],
+    "proton_use_wined3d": os.environ["KIRA_JSON_PROTON_USE_WINED3D"] or None,
+    "low_ram_suspend": os.environ["KIRA_JSON_LOW_RAM_SUSPEND"] == "yes",
     "vulkan_icd_count": int(os.environ["KIRA_JSON_VULKAN_ICD_COUNT"]),
     "has_proton": os.environ["KIRA_JSON_HAS_PROTON"] == "true",
     "has_wine": os.environ["KIRA_JSON_HAS_WINE"] == "true",
@@ -649,6 +932,16 @@ PY
         printf '  "vkd3d_shader_cache_path": "%s",\n' "$(json_escape "$GAME_VKD3D_CACHE")"
         printf '  "mesa_shader_cache_dir": "%s",\n' "$(json_escape "$GAME_MESA_CACHE")"
         printf '  "selected_runtime": "%s",\n' "$(json_escape "$SELECTED_RUNTIME")"
+        printf '  "renderer_mode": "%s",\n' "$(json_escape "$RENDERER_MODE")"
+        printf '  "selected_renderer": "%s",\n' "$(json_escape "$SELECTED_RENDERER")"
+        printf '  "renderer_reason": "%s",\n' "$(json_escape "$RENDERER_REASON")"
+        printf '  "dxvk_async": "%s",\n' "$(json_escape "${DXVK_ASYNC:-0}")"
+        if [[ -n "${PROTON_USE_WINED3D:-}" ]]; then
+            printf '  "proton_use_wined3d": "%s",\n' "$(json_escape "${PROTON_USE_WINED3D}")"
+        else
+            printf '  "proton_use_wined3d": null,\n'
+        fi
+        printf '  "low_ram_suspend": %s,\n' "$( [[ "$LOW_RAM_SUSPEND" == "yes" ]] && echo true || echo false )"
         printf '  "vulkan_icd_count": %d,\n' "$icd_count"
         printf '  "has_proton": %s,\n' "$has_proton"
         printf '  "has_wine": %s,\n' "$has_wine"
@@ -682,6 +975,9 @@ run_dry_run() {
     echo "Game Executable         : ${game_exe}"
     echo "Game Slug               : ${GAME_SLUG}"
     echo "Selected Runtime        : ${SELECTED_RUNTIME}"
+    echo "Renderer Mode           : ${RENDERER_MODE} (renderer_mode=${RENDERER_MODE})"
+    echo "Selected Renderer       : ${SELECTED_RENDERER} (selected_renderer=${SELECTED_RENDERER}; ${RENDERER_REASON})"
+    echo "Low-RAM Suspend         : ${LOW_RAM_SUSPEND}"
     echo "Isolated Prefix Root    : ${GAME_PREFIX_DIR}"
     echo "WINEPREFIX              : ${GAME_WINEPREFIX}"
     if [[ -n "$SHADER_CACHE_SLUG" ]]; then
@@ -706,12 +1002,21 @@ run_dry_run() {
     echo "  DXVK_STATE_CACHE_PATH=${GAME_DXVK_CACHE}"
     echo "  MESA_SHADER_CACHE_DIR=${GAME_MESA_CACHE}"
     echo "  PIPEWIRE_LATENCY=256/48000"
+    if [[ "$SELECTED_RENDERER" == "dxvk" ]]; then
+        echo "  DXVK_ASYNC=1"
+    else
+        echo "  PROTON_USE_WINED3D=1"
+        echo "  DXVK_ASYNC=0"
+    fi
     if [[ "${#VULKAN_ICDS[@]}" -gt 0 ]]; then
         echo "  VK_ICD_FILENAMES=${icd_joined}"
     fi
     echo "----------------------------------------------------------------"
     echo "Planner Command         : ${KIRA_RUN_BIN} --plan $(printf '%q' "$game_exe")"
     echo "Execution Command       : $(format_cmd "${full_cmd[@]}")"
+    if [[ "$RENDERER_MODE" == "auto" ]] && [[ "$SELECTED_RENDERER" == "wined3d" ]]; then
+        echo "Renderer Fallback       : ${RENDERER_REASON}"
+    fi
     if [[ "$SANDBOX_MODE" == "yes" ]]; then
         echo "Notice                  : Headless CPU sandbox detected; dry-run only."
     fi
@@ -723,6 +1028,7 @@ run_game() {
     shift || true
     validate_game_exe "$game_exe"
     detect_all
+    detect_vulkan_renderer "yes"
     prepare_launch_context "$game_exe"
 
     if [[ -n "$SHADER_CACHE_SLUG" ]]; then
@@ -791,9 +1097,19 @@ EOF
         export VK_ICD_FILENAMES="$icd_joined"
     fi
 
+    apply_renderer_env
+
     local full_cmd=("${LAUNCH_CMD[@]}" "$@")
-    echo "==> Launching ${game_exe} via ${SELECTED_RUNTIME}"
+    echo "==> Launching ${game_exe} via ${SELECTED_RUNTIME} (renderer=${SELECTED_RENDERER}, mode=${RENDERER_MODE})"
     echo "==> Prefix: ${GAME_PREFIX_DIR}"
+    if [[ "$LOW_RAM_SUSPEND" == "yes" ]]; then
+        suspend_low_ram_processes
+        local game_rc=0
+        "${full_cmd[@]}" || game_rc=$?
+        resume_low_ram_processes
+        trap - EXIT INT TERM
+        exit "$game_rc"
+    fi
     exec "${full_cmd[@]}"
 }
 
@@ -1716,13 +2032,36 @@ main() {
                 quarantine_flag="yes"
                 shift
                 ;;
+            --renderer)
+                if [[ "$#" -lt 2 || -z "$2" ]]; then
+                    echo "Error: --renderer requires <auto|dxvk|wined3d>." >&2
+                    exit 1
+                fi
+                validate_renderer_mode "$2"
+                RENDERER_MODE="$2"
+                shift 2
+                ;;
+            --renderer=*)
+                local renderer_val="${1#--renderer=}"
+                validate_renderer_mode "$renderer_val"
+                RENDERER_MODE="$renderer_val"
+                shift
+                ;;
+            --low-ram-suspend)
+                LOW_RAM_SUSPEND="yes"
+                shift
+                ;;
+            --plan)
+                mode="plan"
+                shift
+                ;;
             --dry-run)
                 mode="dry-run"
                 shift
                 ;;
             --json)
                 json_flag="yes"
-                if [[ "$mode" != "list-prefixes" && "$mode" != "check-vulkan" && "$mode" != "list-runtimes" && "$mode" != "check-gaming-readiness" && "$mode" != "preflight-dxvk" && "$mode" != "preflight-json" && "$mode" != "w29-check" && "$mode" != "w30-check" && "$mode" != "w31-check" ]]; then
+                if [[ "$mode" != "plan" && "$mode" != "list-prefixes" && "$mode" != "check-vulkan" && "$mode" != "list-runtimes" && "$mode" != "check-gaming-readiness" && "$mode" != "preflight-dxvk" && "$mode" != "preflight-json" && "$mode" != "w29-check" && "$mode" != "w30-check" && "$mode" != "w31-check" ]]; then
                     mode="json"
                 fi
                 shift
@@ -1805,6 +2144,21 @@ main() {
             ;;
         preflight-dxvk)
             run_preflight_dxvk "$preflight_dxvk_path" "$quarantine_flag" "$json_flag"
+            ;;
+        plan)
+            if [[ "${#positional[@]}" -eq 0 ]]; then
+                if [[ -n "$SHADER_CACHE_SLUG" ]]; then
+                    positional=("${SHADER_CACHE_SLUG}.exe")
+                else
+                    positional=("kira-plan-probe.exe")
+                fi
+            fi
+            if [[ "$json_flag" == "yes" ]]; then
+                run_json_plan "${positional[@]}"
+            else
+                run_dry_run "${positional[@]}"
+            fi
+            exit 0
             ;;
         dry-run)
             if [[ "${#positional[@]}" -eq 0 ]]; then

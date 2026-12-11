@@ -1,6 +1,6 @@
 /*
  * kira_drm.c — KiraOS Direct Linux DRM/KMS Dumb-Buffer Display Backend
- * Talks directly to /dev/dri/card0 via standard Linux UAPI DRM ioctls with
+ * Talks directly to /dev/dri/card0..7 via standard Linux UAPI DRM ioctls with
  * zero libdrm-dev, zero X11, zero GNOME, and zero Wayland bloat.
  */
 #define _GNU_SOURCE
@@ -17,6 +17,7 @@
 /* Self-contained Linux UAPI DRM/KMS ABI definitions (frozen kernel ABI) */
 #define KIRA_DRM_IOCTL_BASE 'd'
 #define KIRA_DRM_IOWR(nr, type) _IOWR(KIRA_DRM_IOCTL_BASE, (nr), type)
+#define KIRA_DRM_MAX_CARDS 8
 
 struct kira_drm_mode_card_res {
     uint64_t fb_id_ptr;
@@ -133,18 +134,20 @@ static void kira_drm_cleanup_resources(int fd, void *map, uint64_t size,
     }
 }
 
-int kira_drm_open(kira_drm_display_t *disp, const char *dev_path) {
-    if (!disp) return -1;
-    memset(disp, 0, sizeof(*disp));
-    disp->fd = -1;
-
-    int fd = open(dev_path ? dev_path : "/dev/dri/card0", O_RDWR | O_CLOEXEC);
-    if (fd < 0) return -1;
-
+/*
+ * Probes an open DRM fd for a valid CRTC + connected connector + display mode.
+ * Sets *out_active_enc = true if the connector already has a bound encoder/CRTC.
+ * Returns 0 on success, or negative error code (-2..-4) if no usable output exists.
+ */
+static int kira_drm_probe_connector(int fd,
+                                    uint32_t *out_conn,
+                                    uint32_t *out_crtc,
+                                    struct kira_drm_mode_modeinfo *out_mode,
+                                    bool *out_active_enc) {
     struct kira_drm_mode_card_res res;
     memset(&res, 0, sizeof(res));
-    if (ioctl(fd, KIRA_DRM_IOCTL_MODE_GETRESOURCES, &res) != 0 || res.count_connectors == 0 || res.count_crtcs == 0) {
-        close(fd);
+    if (ioctl(fd, KIRA_DRM_IOCTL_MODE_GETRESOURCES, &res) != 0 ||
+        res.count_connectors == 0 || res.count_crtcs == 0) {
         return -2;
     }
 
@@ -160,13 +163,13 @@ int kira_drm_open(kira_drm_display_t *disp, const char *dev_path) {
     res.count_fbs        = 0;
     res.count_encoders   = 0;
     if (ioctl(fd, KIRA_DRM_IOCTL_MODE_GETRESOURCES, &res) != 0) {
-        close(fd);
         return -3;
     }
 
     struct kira_drm_mode_modeinfo chosen_mode;
     memset(&chosen_mode, 0, sizeof(chosen_mode));
     uint32_t chosen_conn = 0;
+    bool active_enc = false;
 
     for (uint32_t i = 0; i < res.count_connectors; i++) {
         struct kira_drm_mode_get_connector conn;
@@ -182,16 +185,129 @@ int kira_drm_open(kira_drm_display_t *disp, const char *dev_path) {
         conn.count_modes     = nmodes;
         conn.props_ptr       = 0; conn.prop_values_ptr = 0; conn.count_props = 0;
         conn.encoders_ptr    = 0; conn.count_encoders  = 0;
-        if (ioctl(fd, KIRA_DRM_IOCTL_MODE_GETCONNECTOR, &conn) == 0 && nmodes > 0) {
-            chosen_mode = modes[0];
-            chosen_conn = conns[i];
-            break;
+        if (ioctl(fd, KIRA_DRM_IOCTL_MODE_GETCONNECTOR, &conn) == 0 &&
+            nmodes > 0 && modes[0].hdisplay > 0 && modes[0].vdisplay > 0) {
+            if (conn.encoder_id != 0) {
+                chosen_mode = modes[0];
+                chosen_conn = conns[i];
+                active_enc = true;
+                break;
+            }
+            if (chosen_conn == 0) {
+                chosen_mode = modes[0];
+                chosen_conn = conns[i];
+            }
         }
     }
 
     if (chosen_conn == 0 || chosen_mode.hdisplay == 0 || chosen_mode.vdisplay == 0) {
-        close(fd);
         return -4;
+    }
+
+    *out_conn = chosen_conn;
+    *out_crtc = crtcs[0];
+    *out_mode = chosen_mode;
+    if (out_active_enc) *out_active_enc = active_enc;
+    return 0;
+}
+
+int kira_drm_open(kira_drm_display_t *disp, const char *dev_path) {
+    if (!disp) return -1;
+    memset(disp, 0, sizeof(*disp));
+    disp->fd = -1;
+
+    int fd = -1;
+    uint32_t chosen_conn = 0;
+    uint32_t chosen_crtc = 0;
+    struct kira_drm_mode_modeinfo chosen_mode;
+    memset(&chosen_mode, 0, sizeof(chosen_mode));
+
+    if (dev_path && dev_path[0] != '\0') {
+        fd = open(dev_path, O_RDWR | O_CLOEXEC);
+        if (fd < 0) return -1;
+        int prc = kira_drm_probe_connector(fd, &chosen_conn, &chosen_crtc, &chosen_mode, NULL);
+        if (prc != 0) {
+            close(fd);
+            return prc;
+        }
+    } else {
+        /*
+         * Multi-card DRM scan (/dev/dri/card0..card7):
+         * 1) Prefer a real KMS card with an active CRTC+connector (encoder_id != 0).
+         * 2) Otherwise prefer the first KMS card with a connected connector + CRTC.
+         * 3) Otherwise fall back to the first openable card (returning its probe error cleanly),
+         *    or return -1 cleanly on headless CI/sandboxes where no DRM card exists.
+         */
+        int connected_fd = -1;
+        uint32_t connected_conn = 0;
+        uint32_t connected_crtc = 0;
+        struct kira_drm_mode_modeinfo connected_mode;
+        memset(&connected_mode, 0, sizeof(connected_mode));
+
+        int fallback_fd = -1;
+        int fallback_err = -1;
+
+        for (int card_idx = 0; card_idx < KIRA_DRM_MAX_CARDS; card_idx++) {
+            char path[32];
+            snprintf(path, sizeof(path), "/dev/dri/card%d", card_idx);
+            int cfd = open(path, O_RDWR | O_CLOEXEC);
+            if (cfd < 0) continue;
+
+            uint32_t c_conn = 0;
+            uint32_t c_crtc = 0;
+            struct kira_drm_mode_modeinfo c_mode;
+            memset(&c_mode, 0, sizeof(c_mode));
+            bool c_active = false;
+
+            int prc = kira_drm_probe_connector(cfd, &c_conn, &c_crtc, &c_mode, &c_active);
+            if (prc == 0) {
+                if (c_active) {
+                    if (connected_fd >= 0) {
+                        close(connected_fd);
+                        connected_fd = -1;
+                    }
+                    if (fallback_fd >= 0) {
+                        close(fallback_fd);
+                        fallback_fd = -1;
+                    }
+                    fd = cfd;
+                    chosen_conn = c_conn;
+                    chosen_crtc = c_crtc;
+                    chosen_mode = c_mode;
+                    break;
+                }
+                if (connected_fd < 0) {
+                    connected_fd = cfd;
+                    connected_conn = c_conn;
+                    connected_crtc = c_crtc;
+                    connected_mode = c_mode;
+                } else {
+                    close(cfd);
+                }
+            } else {
+                if (fallback_fd < 0) {
+                    fallback_fd = cfd;
+                    fallback_err = prc;
+                } else {
+                    close(cfd);
+                }
+            }
+        }
+
+        if (fd < 0) {
+            if (connected_fd >= 0) {
+                if (fallback_fd >= 0) close(fallback_fd);
+                fd = connected_fd;
+                chosen_conn = connected_conn;
+                chosen_crtc = connected_crtc;
+                chosen_mode = connected_mode;
+            } else if (fallback_fd >= 0) {
+                close(fallback_fd);
+                return fallback_err;
+            } else {
+                return -1;
+            }
+        }
     }
 
     struct kira_drm_mode_create_dumb creq;
@@ -233,7 +349,7 @@ int kira_drm_open(kira_drm_display_t *disp, const char *dev_path) {
 
     struct kira_drm_mode_crtc crtc;
     memset(&crtc, 0, sizeof(crtc));
-    crtc.crtc_id            = crtcs[0];
+    crtc.crtc_id            = chosen_crtc;
     crtc.fb_id              = fb_cmd.fb_id;
     crtc.set_connectors_ptr = (uint64_t)(uintptr_t)&chosen_conn;
     crtc.count_connectors   = 1;
@@ -246,7 +362,7 @@ int kira_drm_open(kira_drm_display_t *disp, const char *dev_path) {
 
     disp->fd      = fd;
     disp->conn_id = chosen_conn;
-    disp->crtc_id = crtcs[0];
+    disp->crtc_id = chosen_crtc;
     disp->fb_id   = fb_cmd.fb_id;
     disp->handle  = creq.handle;
     disp->width   = creq.width;

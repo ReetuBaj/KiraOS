@@ -156,6 +156,9 @@
 #define KIRA_GAMING_MAP_COUNT_MIN  1048576L
 
 static bool g_require_landlock = false;
+static const char *g_game_renderer_mode = "auto";
+static const char *g_suspend_pids_csv = NULL;
+#define KIRA_GAMEMODE_MAX_SUSPEND_PIDS 32U
 
 #if defined(__x86_64__)
 #  define KIRA_AUDIT_ARCH AUDIT_ARCH_X86_64
@@ -744,6 +747,168 @@ static int read_vm_max_map_count(long *out) {
     return 0;
 }
 
+static int parse_game_renderer_mode(const char *mode, const char **out_mode) {
+    if (!mode || !out_mode) return -1;
+    if (strcmp(mode, "auto") == 0) {
+        *out_mode = "auto";
+        return 0;
+    }
+    if (strcmp(mode, "dxvk") == 0) {
+        *out_mode = "dxvk";
+        return 0;
+    }
+    if (strcmp(mode, "wined3d") == 0) {
+        *out_mode = "wined3d";
+        return 0;
+    }
+    return -1;
+}
+
+static const char *kira_run_select_game_renderer(const char *mode,
+                                                 bool has_hw_vulkan,
+                                                 bool *out_use_wined3d,
+                                                 bool *out_dxvk_async) {
+    bool use_wined3d = false;
+    bool dxvk_async = false;
+    const char *resolved = "dxvk";
+
+    if (mode && strcmp(mode, "dxvk") == 0) {
+        use_wined3d = false;
+        dxvk_async = true;
+        resolved = "dxvk";
+    } else if (mode && strcmp(mode, "wined3d") == 0) {
+        use_wined3d = true;
+        dxvk_async = false;
+        resolved = "wined3d";
+    } else {
+        /* auto (default): DXVK only when real hardware Vulkan is present; OpenGL WineD3D fallback otherwise */
+        if (has_hw_vulkan) {
+            use_wined3d = false;
+            dxvk_async = true;
+            resolved = "dxvk";
+        } else {
+            use_wined3d = true;
+            dxvk_async = false;
+            resolved = "wined3d";
+        }
+    }
+
+    if (out_use_wined3d) *out_use_wined3d = use_wined3d;
+    if (out_dxvk_async) *out_dxvk_async = dxvk_async;
+    return resolved;
+}
+
+static const char *kira_run_game_renderer_label(bool use_wined3d) {
+    return use_wined3d
+        ? "PROTON_USE_WINED3D=1 (OpenGL fallback)"
+        : "DXVK + DXVK_ASYNC=1";
+}
+
+static size_t kira_gamemode_parse_pid_csv(const char *csv,
+                                          pid_t *out_pids,
+                                          size_t max_pids) {
+    if (!csv || csv[0] == '\0' || !out_pids || max_pids == 0U) return 0U;
+
+    pid_t self_pid = getpid();
+    pid_t parent_pid = getppid();
+    size_t count = 0U;
+    const char *p = csv;
+
+    while (*p != '\0' && count < max_pids) {
+        while (*p == ' ' || *p == '\t' || *p == ',') ++p;
+        if (*p == '\0') break;
+
+        const char *tok_start = p;
+        while (*p != '\0' && *p != ',') ++p;
+        const char *tok_end = p;
+        while (tok_end > tok_start && (tok_end[-1] == ' ' || tok_end[-1] == '\t')) {
+            --tok_end;
+        }
+        size_t tok_len = (size_t)(tok_end - tok_start);
+        if (tok_len == 0U || tok_len >= 20U) continue;
+
+        bool digits_only = true;
+        for (size_t i = 0U; i < tok_len; ++i) {
+            if (!isdigit((unsigned char)tok_start[i])) {
+                digits_only = false;
+                break;
+            }
+        }
+        if (!digits_only) continue;
+
+        char num_buf[24];
+        memcpy(num_buf, tok_start, tok_len);
+        num_buf[tok_len] = '\0';
+
+        errno = 0;
+        char *endp = NULL;
+        long long val = strtoll(num_buf, &endp, 10);
+        if (errno != 0 || !endp || *endp != '\0') continue;
+        if (val <= 1LL || val > (long long)INT32_MAX) continue;
+
+        pid_t candidate = (pid_t)val;
+        if (candidate <= 1 || candidate == self_pid || candidate == parent_pid) continue;
+
+        bool duplicate = false;
+        for (size_t i = 0U; i < count; ++i) {
+            if (out_pids[i] == candidate) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) continue;
+
+        out_pids[count++] = candidate;
+    }
+
+    return count;
+}
+
+static size_t kira_gamemode_suspend_pids(const char *csv,
+                                         pid_t *out_suspended,
+                                         size_t max_suspended) {
+    if (!out_suspended || max_suspended == 0U) return 0U;
+    const char *src_csv = (csv && csv[0] != '\0') ? csv : getenv("KIRA_GAMEMODE_SUSPEND_PIDS");
+    if (!src_csv || src_csv[0] == '\0') return 0U;
+
+    size_t limit = max_suspended < KIRA_GAMEMODE_MAX_SUSPEND_PIDS
+                       ? max_suspended
+                       : KIRA_GAMEMODE_MAX_SUSPEND_PIDS;
+    pid_t candidates[KIRA_GAMEMODE_MAX_SUSPEND_PIDS];
+    size_t candidate_count = kira_gamemode_parse_pid_csv(src_csv, candidates, limit);
+    if (candidate_count == 0U) return 0U;
+
+    pid_t self_pid = getpid();
+    pid_t parent_pid = getppid();
+    size_t suspended = 0U;
+
+    for (size_t i = 0U; i < candidate_count; ++i) {
+        pid_t target_pid = candidates[i];
+        if (target_pid <= 1 || target_pid == self_pid || target_pid == parent_pid) continue;
+        if (kill(target_pid, SIGSTOP) == 0) {
+            out_suspended[suspended++] = target_pid;
+        }
+    }
+    return suspended;
+}
+
+static size_t kira_gamemode_resume_pids(const pid_t *suspended, size_t count) {
+    if (!suspended || count == 0U) return 0U;
+
+    pid_t self_pid = getpid();
+    pid_t parent_pid = getppid();
+    size_t resumed = 0U;
+
+    for (size_t i = 0U; i < count; ++i) {
+        pid_t target_pid = suspended[i];
+        if (target_pid <= 1 || target_pid == self_pid || target_pid == parent_pid) continue;
+        if (kill(target_pid, SIGCONT) == 0) {
+            ++resumed;
+        }
+    }
+    return resumed;
+}
+
 static int cmd_gaming_env(bool as_json) {
     kira_gaming_env_t genv;
     kira_gaming_detect(NULL, &genv);
@@ -756,6 +921,11 @@ static int cmd_gaming_env(bool as_json) {
     int has_dev_ntsync = (access("/dev/ntsync", F_OK) == 0) ? 1 : 0;
     const char *sync_backend =
         kira_gaming_sync_backend_name(kira_gaming_select_sync_backend(has_dev_ntsync, has_futex_waitv));
+    bool use_wined3d = false;
+    bool dxvk_async = false;
+    const char *resolved_renderer =
+        kira_run_select_game_renderer(g_game_renderer_mode, genv.has_hw_vulkan, &use_wined3d, &dxvk_async);
+    const char *renderer_label = kira_run_game_renderer_label(use_wined3d);
 
     if (as_json) {
         printf("{\n");
@@ -776,7 +946,18 @@ static int cmd_gaming_env(bool as_json) {
         printf("  \"has_futex_waitv\": %s,\n", has_futex_waitv ? "true" : "false");
         printf("  \"sync_backend\": ");
         print_json_string(sync_backend);
-        printf("\n");
+        printf(",\n");
+        printf("  \"renderer_mode\": ");
+        print_json_string(g_game_renderer_mode);
+        printf(",\n");
+        printf("  \"resolved_renderer\": ");
+        print_json_string(resolved_renderer);
+        printf(",\n");
+        printf("  \"renderer_label\": ");
+        print_json_string(renderer_label);
+        printf(",\n");
+        printf("  \"proton_use_wined3d\": %s,\n", use_wined3d ? "true" : "false");
+        printf("  \"dxvk_async\": %s\n", dxvk_async ? "true" : "false");
         printf("}\n");
         return 0;
     }
@@ -801,6 +982,12 @@ static int cmd_gaming_env(bool as_json) {
     printf("  Futex Waitv : %s (sync_backend=%s)\n",
            has_futex_waitv ? "available" : "unavailable",
            sync_backend);
+    printf("  Renderer    : %s (mode=%s, resolved=%s, PROTON_USE_WINED3D=%d, DXVK_ASYNC=%d)\n",
+           renderer_label,
+           g_game_renderer_mode,
+           resolved_renderer,
+           use_wined3d ? 1 : 0,
+           dxvk_async ? 1 : 0);
     return 0;
 }
 
@@ -864,8 +1051,17 @@ static int cmd_plan(const char *target, kira_sec_profile_t profile,
         "KIRA_LANDLOCK_ABI=3"
     };
 
-    char win_env_storage[6][KIRA_WINE_PATH_MAX + 32U];
-    const char *win_env_resolved[6];
+    kira_gaming_env_t plan_genv;
+    kira_gaming_detect(NULL, &plan_genv);
+    bool plan_use_wined3d = false;
+    bool plan_dxvk_async = false;
+    const char *plan_resolved_renderer =
+        kira_run_select_game_renderer(g_game_renderer_mode, plan_genv.has_hw_vulkan,
+                                      &plan_use_wined3d, &plan_dxvk_async);
+    const char *plan_renderer_label = kira_run_game_renderer_label(plan_use_wined3d);
+
+    char win_env_storage[8][KIRA_WINE_PATH_MAX + 32U];
+    const char *win_env_resolved[8];
     size_t win_env_count = 0U;
 
     const char *const *env_list = elf_env;
@@ -874,7 +1070,9 @@ static int cmd_plan(const char *target, kira_sec_profile_t profile,
     switch (fmt) {
         case KIRA_RUN_FMT_WIN_PE64: {
             format_str = "Windows PE64";
-            runtime_str = "Proton+DXVK+VKD3D-Proton";
+            runtime_str = plan_use_wined3d
+                              ? "Proton+WineD3D (OpenGL fallback)"
+                              : "Proton+DXVK+VKD3D-Proton";
             sandbox_str = "Landlock-V3+Seccomp-BPF+WinePrefix";
 
             const char *vkd3d_override = getenv("VKD3D_CONFIG");
@@ -939,6 +1137,11 @@ static int cmd_plan(const char *target, kira_sec_profile_t profile,
                 win_env_resolved[win_env_count] = win_env_storage[win_env_count];
                 win_env_count++;
             }
+
+            win_env_resolved[win_env_count++] =
+                plan_use_wined3d ? "PROTON_USE_WINED3D=1" : "PROTON_USE_WINED3D=0";
+            win_env_resolved[win_env_count++] =
+                plan_dxvk_async ? "DXVK_ASYNC=1" : "DXVK_ASYNC=0";
 
             env_list = win_env_resolved;
             env_count = win_env_count;
@@ -1013,6 +1216,17 @@ static int cmd_plan(const char *target, kira_sec_profile_t profile,
         printf("  \"detection\": ");
         print_json_string(method);
         printf(",\n");
+        printf("  \"renderer_mode\": ");
+        print_json_string(g_game_renderer_mode);
+        printf(",\n");
+        printf("  \"resolved_renderer\": ");
+        print_json_string(plan_resolved_renderer);
+        printf(",\n");
+        printf("  \"renderer_label\": ");
+        print_json_string(plan_renderer_label);
+        printf(",\n");
+        printf("  \"proton_use_wined3d\": %s,\n", plan_use_wined3d ? "true" : "false");
+        printf("  \"dxvk_async\": %s,\n", plan_dxvk_async ? "true" : "false");
         printf("  \"landlock\": {\n");
         printf("    \"abi\": %u,\n", ll_abi);
         printf("    \"confinement\": ");
@@ -1106,6 +1320,8 @@ static int cmd_plan(const char *target, kira_sec_profile_t profile,
     printf("  Profile   : %s\n", profile_str);
     printf("  Format    : %s (detected via %s)\n", format_str, method);
     printf("  Runtime   : %s\n", runtime_str);
+    printf("  Renderer  : %s (mode=%s, resolved=%s)\n",
+           plan_renderer_label, g_game_renderer_mode, plan_resolved_renderer);
     printf("  Sandbox   : %s (profile=%s)\n", sandbox_str, profile_str);
     printf("  Landlock  : ABI v%u — %s\n", ll_abi, sec_profile_landlock_desc(profile));
     printf("  LL Paths  :");
@@ -2311,8 +2527,19 @@ static int exec_sandboxed_elf_profile_ex(const char *path, int exec_fd,
         }
     }
 
+    pid_t suspended_pids[KIRA_GAMEMODE_MAX_SUSPEND_PIDS];
+    size_t suspended_count = 0U;
+    if (profile == KIRA_PROFILE_GAMING || (g_suspend_pids_csv && g_suspend_pids_csv[0] != '\0')) {
+        suspended_count = kira_gamemode_suspend_pids(g_suspend_pids_csv,
+                                                     suspended_pids,
+                                                     KIRA_GAMEMODE_MAX_SUSPEND_PIDS);
+    }
+
     pid_t pid = fork();
-    if (pid < 0) return -1;
+    if (pid < 0) {
+        (void)kira_gamemode_resume_pids(suspended_pids, suspended_count);
+        return -1;
+    }
     if (pid == 0) {
         if (apply_app_rlimits(profile, limits) != 0) {
             fprintf(stderr, "[kira-run] setrlimit failed: %s\n", strerror(errno));
@@ -2378,6 +2605,7 @@ static int exec_sandboxed_elf_profile_ex(const char *path, int exec_fd,
     do {
         wr = waitpid(pid, &st, 0);
     } while (wr < 0 && errno == EINTR);
+    (void)kira_gamemode_resume_pids(suspended_pids, suspended_count);
     if (wr < 0) return -2;
     return WIFEXITED(st) ? WEXITSTATUS(st) : -3;
 }
@@ -5920,6 +6148,85 @@ static int cmd_inspect_bundle(const char *path, bool as_json) {
     return 0;
 }
 
+static int selftest_gamemode_renderer_and_suspend(void) {
+    bool use_wined3d = false;
+    bool dxvk_async = false;
+    const char *r = NULL;
+
+    /* 1. Renderer selection matrix */
+    r = kira_run_select_game_renderer("auto", true, &use_wined3d, &dxvk_async);
+    if (strcmp(r, "dxvk") != 0 || use_wined3d || !dxvk_async) return -1;
+
+    r = kira_run_select_game_renderer("auto", false, &use_wined3d, &dxvk_async);
+    if (strcmp(r, "wined3d") != 0 || !use_wined3d || dxvk_async) return -2;
+
+    r = kira_run_select_game_renderer("dxvk", false, &use_wined3d, &dxvk_async);
+    if (strcmp(r, "dxvk") != 0 || use_wined3d || !dxvk_async) return -3;
+
+    r = kira_run_select_game_renderer("wined3d", true, &use_wined3d, &dxvk_async);
+    if (strcmp(r, "wined3d") != 0 || !use_wined3d || dxvk_async) return -4;
+
+    if (strcmp(kira_run_game_renderer_label(false), "DXVK + DXVK_ASYNC=1") != 0) return -5;
+    if (strcmp(kira_run_game_renderer_label(true), "PROTON_USE_WINED3D=1 (OpenGL fallback)") != 0) return -6;
+
+    /* 2. Strict PID validation: reject <= 1, self, parent, and non-numeric tokens */
+    char bad_csv[128];
+    int bn = snprintf(bad_csv, sizeof(bad_csv), "0,1,-5,abc,%ld,%ld,12;rm",
+                      (long)getpid(), (long)getppid());
+    if (bn < 0 || (size_t)bn >= sizeof(bad_csv)) return -7;
+    pid_t parsed[8];
+    if (kira_gamemode_parse_pid_csv(bad_csv, parsed, 8U) != 0U) return -8;
+
+    /* 3. Live SIGSTOP/SIGCONT round-trip on an ephemeral self-owned child (never touches host PIDs) */
+    pid_t child = fork();
+    if (child < 0) return -9;
+    if (child == 0) {
+        for (;;) {
+            pause();
+        }
+        _exit(0);
+    }
+
+    char test_csv[128];
+    int tn = snprintf(test_csv, sizeof(test_csv), "1,%ld,%ld,%ld,%ld",
+                      (long)getpid(), (long)getppid(), (long)child, (long)child);
+    if (tn < 0 || (size_t)tn >= sizeof(test_csv)) {
+        (void)kill(child, SIGKILL);
+        (void)waitpid(child, NULL, 0);
+        return -10;
+    }
+
+    pid_t suspended[8];
+    size_t scount = kira_gamemode_suspend_pids(test_csv, suspended, 8U);
+    if (scount != 1U || suspended[0] != child) {
+        (void)kill(child, SIGCONT);
+        (void)kill(child, SIGKILL);
+        (void)waitpid(child, NULL, 0);
+        return -11;
+    }
+
+    int st = 0;
+    pid_t wr;
+    do {
+        wr = waitpid(child, &st, WUNTRACED);
+    } while (wr < 0 && errno == EINTR);
+    if (wr != child || !WIFSTOPPED(st) || WSTOPSIG(st) != SIGSTOP) {
+        (void)kill(child, SIGCONT);
+        (void)kill(child, SIGKILL);
+        (void)waitpid(child, NULL, 0);
+        return -12;
+    }
+
+    size_t rcount = kira_gamemode_resume_pids(suspended, scount);
+    (void)kill(child, SIGTERM);
+    do {
+        wr = waitpid(child, &st, 0);
+    } while (wr < 0 && errno == EINTR);
+    if (rcount != 1U || wr != child) return -13;
+
+    return 0;
+}
+
 static int run_w32_selftest(void) {
     int uad_rc = kira_uad_w32_selftest();
     if (uad_rc != 0) {
@@ -5950,10 +6257,10 @@ static void print_usage(FILE *stream) {
             "Usage: kira-run <binary_path> | "
             "[--worker] [--profile <strict|gaming|network|pwa|worker>] [--net-profile <offline|lan-only|allowlist>] [--mem-mb <16..65536>] [--cpu-sec <1..86400>] [--require-landlock|--allow-degraded-landlock] --exec <elf> [args...] | "
             "[--profile <strict|gaming|network|pwa>] [--net-profile <offline|lan-only|allowlist>] [--mem-mb <16..65536>] [--cpu-sec <1..86400>] [--require-landlock|--allow-degraded-landlock] --exec-pkg <store_root> <app_id> [args...] | "
-            "[--profile <strict|gaming|network|pwa>] [--net-profile <offline|lan-only|allowlist>] [--mem-mb <16..65536>] [--cpu-sec <1..86400>] --plan <target> [--json] | "
+            "[--profile <strict|gaming|network|pwa>] [--net-profile <offline|lan-only|allowlist>] [--renderer <auto|dxvk|wined3d>] [--suspend-pids <csv>] [--mem-mb <16..65536>] [--cpu-sec <1..86400>] --plan <target> [--json] | "
             "--dry-run [--profile <strict|gaming|network|pwa>] [--net-profile <offline|lan-only|allowlist>] [--mem-mb <16..65536>] [--cpu-sec <1..86400>] <target> [--json] | "
             "--check-sandbox [--profile <strict|gaming|network|pwa>] [--require-landlock|--allow-degraded-landlock] [--json] | "
-            "--gaming-env [--json] | --audit-sandbox [--json] | --list-profiles [--json] | "
+            "--gaming-env [--renderer <auto|dxvk|wined3d>] [--json] | --audit-sandbox [--json] | --list-profiles [--json] | "
             "[--require-landlock|--allow-degraded-landlock] --pwa <url> [--lockdown] [--disable-gpu] [--dry-run] [--require-landlock|--allow-degraded-landlock] [--json] | "
 #ifdef KIRA_ENABLE_VERIFIER
             "--verify --seed <u64> --fault <enomem|enospc|eintr|short-read> --nth <u32> [--json] | "
@@ -6088,6 +6395,39 @@ int main(int argc, char **argv) {
             }
             pre_opts_specified = true;
             argi += 1;
+        } else if (strcmp(argv[argi], "--renderer") == 0) {
+            if (argi + 1 >= argc) {
+                fprintf(stderr, "[kira-run] Missing renderer mode after --renderer (expected: auto, dxvk, or wined3d)\n");
+                return 1;
+            }
+            if (parse_game_renderer_mode(argv[argi + 1], &g_game_renderer_mode) != 0) {
+                fprintf(stderr, "[kira-run] Unknown renderer mode '%s' (expected: auto, dxvk, or wined3d)\n",
+                        argv[argi + 1]);
+                return 1;
+            }
+            pre_opts_specified = true;
+            argi += 2;
+        } else if (strncmp(argv[argi], "--renderer=", 11) == 0) {
+            const char *rmode = argv[argi] + 11;
+            if (parse_game_renderer_mode(rmode, &g_game_renderer_mode) != 0) {
+                fprintf(stderr, "[kira-run] Unknown renderer mode '%s' (expected: auto, dxvk, or wined3d)\n",
+                        rmode);
+                return 1;
+            }
+            pre_opts_specified = true;
+            argi += 1;
+        } else if (strcmp(argv[argi], "--suspend-pids") == 0) {
+            if (argi + 1 >= argc) {
+                fprintf(stderr, "[kira-run] Missing PID CSV list after --suspend-pids\n");
+                return 1;
+            }
+            g_suspend_pids_csv = argv[argi + 1];
+            pre_opts_specified = true;
+            argi += 2;
+        } else if (strncmp(argv[argi], "--suspend-pids=", 15) == 0) {
+            g_suspend_pids_csv = argv[argi] + 15;
+            pre_opts_specified = true;
+            argi += 1;
         } else if (strcmp(argv[argi], "--worker") == 0) {
             profile = KIRA_PROFILE_WORKER;
             pre_opts_specified = true;
@@ -6198,10 +6538,37 @@ int main(int argc, char **argv) {
                             (unsigned long long)KIRA_RLIMIT_CPU_SEC_MAX);
                     return 1;
                 }
+            } else if (strcmp(argv[i], "--renderer") == 0) {
+                if (i + 1 >= argc) {
+                    fprintf(stderr, "[kira-run] Missing renderer mode after --renderer (expected: auto, dxvk, or wined3d)\n");
+                    return 1;
+                }
+                if (parse_game_renderer_mode(argv[i + 1], &g_game_renderer_mode) != 0) {
+                    fprintf(stderr, "[kira-run] Unknown renderer mode '%s' (expected: auto, dxvk, or wined3d)\n",
+                            argv[i + 1]);
+                    return 1;
+                }
+                ++i;
+            } else if (strncmp(argv[i], "--renderer=", 11) == 0) {
+                const char *rmode = argv[i] + 11;
+                if (parse_game_renderer_mode(rmode, &g_game_renderer_mode) != 0) {
+                    fprintf(stderr, "[kira-run] Unknown renderer mode '%s' (expected: auto, dxvk, or wined3d)\n",
+                            rmode);
+                    return 1;
+                }
+            } else if (strcmp(argv[i], "--suspend-pids") == 0) {
+                if (i + 1 >= argc) {
+                    fprintf(stderr, "[kira-run] Missing PID CSV list after --suspend-pids\n");
+                    return 1;
+                }
+                g_suspend_pids_csv = argv[i + 1];
+                ++i;
+            } else if (strncmp(argv[i], "--suspend-pids=", 15) == 0) {
+                g_suspend_pids_csv = argv[i] + 15;
             } else if (!target) {
                 target = argv[i];
             } else {
-                fprintf(stderr, "Usage: kira-run [--profile <strict|gaming|network|pwa>] [--mem-mb <16..65536>] [--cpu-sec <1..86400>] --plan <target> [--json]\n");
+                fprintf(stderr, "Usage: kira-run [--profile <strict|gaming|network|pwa>] [--renderer <auto|dxvk|wined3d>] [--mem-mb <16..65536>] [--cpu-sec <1..86400>] --plan <target> [--json]\n");
                 return 1;
             }
         }
@@ -6402,8 +6769,44 @@ int main(int argc, char **argv) {
         return cmd_pwa(url, dry_run, as_json, lockdown, disable_gpu);
     }
 
+    if (strcmp(argv[argi], "--gaming-env") == 0) {
+        if (profile_or_rlimit_specified) {
+            fprintf(stderr, "[kira-run] --profile, --mem-mb, and --cpu-sec are not supported with --gaming-env\n");
+            print_usage(stderr);
+            return 1;
+        }
+        bool as_json = false;
+        for (int i = argi + 1; i < argc; ++i) {
+            if (strcmp(argv[i], "--json") == 0) {
+                as_json = true;
+            } else if (strcmp(argv[i], "--renderer") == 0) {
+                if (i + 1 >= argc) {
+                    fprintf(stderr, "[kira-run] Missing renderer mode after --renderer (expected: auto, dxvk, or wined3d)\n");
+                    return 1;
+                }
+                if (parse_game_renderer_mode(argv[i + 1], &g_game_renderer_mode) != 0) {
+                    fprintf(stderr, "[kira-run] Unknown renderer mode '%s' (expected: auto, dxvk, or wined3d)\n",
+                            argv[i + 1]);
+                    return 1;
+                }
+                ++i;
+            } else if (strncmp(argv[i], "--renderer=", 11) == 0) {
+                const char *rmode = argv[i] + 11;
+                if (parse_game_renderer_mode(rmode, &g_game_renderer_mode) != 0) {
+                    fprintf(stderr, "[kira-run] Unknown renderer mode '%s' (expected: auto, dxvk, or wined3d)\n",
+                            rmode);
+                    return 1;
+                }
+            } else {
+                fprintf(stderr, "Usage: kira-run --gaming-env [--renderer <auto|dxvk|wined3d>] [--json]\n");
+                return 1;
+            }
+        }
+        return cmd_gaming_env(as_json);
+    }
+
     if (pre_opts_specified) {
-        fprintf(stderr, "[kira-run] --profile, --net-profile, --mem-mb, --cpu-sec, and --require-landlock are only supported with --exec, --exec-pkg, --plan, --dry-run, --check-sandbox, or --pwa\n");
+        fprintf(stderr, "[kira-run] --profile, --net-profile, --renderer, --suspend-pids, --mem-mb, --cpu-sec, and --require-landlock are only supported with --exec, --exec-pkg, --plan, --dry-run, --check-sandbox, --gaming-env, or --pwa\n");
         print_usage(stderr);
         return 1;
     }
@@ -6471,19 +6874,6 @@ int main(int argc, char **argv) {
         return cmd_verify(seed, fault, (uint32_t)nth_u64, as_json);
     }
 #endif
-
-    if (strcmp(argv[1], "--gaming-env") == 0) {
-        bool as_json = false;
-        for (int i = 2; i < argc; ++i) {
-            if (strcmp(argv[i], "--json") == 0) {
-                as_json = true;
-            } else {
-                fprintf(stderr, "Usage: kira-run --gaming-env [--json]\n");
-                return 1;
-            }
-        }
-        return cmd_gaming_env(as_json);
-    }
 
     if (strcmp(argv[1], "--audit-sandbox") == 0) {
         bool as_json = false;
@@ -6948,6 +7338,10 @@ int main(int argc, char **argv) {
 
         int w32_rc = run_w32_selftest();
 
+        int gm_dc_rc = selftest_gamemode_renderer_and_suspend();
+        printf("[kira-run] Low-RAM Dual-Core GameMode selftest (renderer auto/dxvk/wined3d + SIGSTOP/SIGCONT PID guard): %s (rc=%d)\n",
+               gm_dc_rc == 0 ? "PASS" : "FAIL", gm_dc_rc);
+
         /* Live sandboxed execv() test: resolve kira-ai via /proc/self/exe (with fallbacks) */
         char ai_path[KIRA_LL_MAX_PATH_LEN];
         int rc = -1;
@@ -6966,14 +7360,14 @@ int main(int argc, char **argv) {
                genv.tools.has_wine ? "yes" : "no");
         if (f1 == KIRA_RUN_FMT_LINUX_ELF64 && f2 == KIRA_RUN_FMT_WIN_PE64 &&
             f3 == KIRA_RUN_FMT_UNKNOWN && f4 == KIRA_RUN_FMT_ANDROID_APK &&
-            ll_rc == 0 && sc_rc == 0 && rl_rc == 0 && pkg_rc == 0 && chk_rc == 0 && w11_rc == 0 && w12_rc == 0 && w13_rc == 0 && w21_rc == 0 && jr_rc == 0 && w27_uring_rc == 0 && w28_rc == 0 && w29_rc == 0 && w32_rc == 0 && rc == 0) {
+            ll_rc == 0 && sc_rc == 0 && rl_rc == 0 && pkg_rc == 0 && chk_rc == 0 && w11_rc == 0 && w12_rc == 0 && w13_rc == 0 && w21_rc == 0 && jr_rc == 0 && w27_uring_rc == 0 && w28_rc == 0 && w29_rc == 0 && w32_rc == 0 && gm_dc_rc == 0 && rc == 0) {
             printf("[kira-run] LIVE sandboxed fexecve() of %s inside Landlock + seccomp-BPF returned rc=0!\n",
                    ai_path);
             printf("[kira-run] SELFTEST PASS (Universal Multi-OS Dispatcher + Landlock + Hardened Seccomp + Rlimit Sandbox)\n");
             return 0;
         }
-        fprintf(stderr, "[kira-run] FAIL (f1=%d f2=%d f3=%d f4=%d ll_rc=%d sc_rc=%d rl_rc=%d pkg_rc=%d chk_rc=%d w11_rc=%d w12_rc=%d w13_rc=%d w21_rc=%d jr_rc=%d w27_uring_rc=%d w28_rc=%d w29_rc=%d w32_rc=%d exec_rc=%d)\n",
-                f1, f2, f3, f4, ll_rc, sc_rc, rl_rc, pkg_rc, chk_rc, w11_rc, w12_rc, w13_rc, w21_rc, jr_rc, w27_uring_rc, w28_rc, w29_rc, w32_rc, rc);
+        fprintf(stderr, "[kira-run] FAIL (f1=%d f2=%d f3=%d f4=%d ll_rc=%d sc_rc=%d rl_rc=%d pkg_rc=%d chk_rc=%d w11_rc=%d w12_rc=%d w13_rc=%d w21_rc=%d jr_rc=%d w27_uring_rc=%d w28_rc=%d w29_rc=%d w32_rc=%d gm_dc_rc=%d exec_rc=%d)\n",
+                f1, f2, f3, f4, ll_rc, sc_rc, rl_rc, pkg_rc, chk_rc, w11_rc, w12_rc, w13_rc, w21_rc, jr_rc, w27_uring_rc, w28_rc, w29_rc, w32_rc, gm_dc_rc, rc);
         return 1;
     }
 

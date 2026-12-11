@@ -21,7 +21,61 @@ ROOTFS="${WORK_DIR}/rootfs"
 ISO_NAME="KiraOS-${KIRA_VERSION}-${KIRA_ARCH}-uefi.iso"
 ISO_OUT="${ROOT_DIR}/build/${ISO_NAME}"
 ROOTFS_FMT="squashfs"
+ISO_PROFILE="gaming-desktop"
 QEMU_SMOKE_SEC=0
+
+MMDEBSTRAP_COMPONENTS="main,contrib,non-free-firmware"
+
+MMDEBSTRAP_MINIMAL_PACKAGES=(
+  "linux-image-amd64"
+  "live-boot"
+  "mesa-vulkan-drivers"
+  "libgl1-mesa-dri"
+  "libdrm2"
+  "libgbm1"
+  "firmware-linux-free"
+  "pipewire"
+  "wpasupplicant"
+  "bluez"
+  "ca-certificates"
+)
+
+MMDEBSTRAP_GAMING_DESKTOP_PACKAGES=(
+  # Base kernel, live-boot, device/bus & networking
+  "linux-image-amd64"
+  "live-boot"
+  "udev"
+  "dbus"
+  "wpasupplicant"
+  "bluez"
+  "ca-certificates"
+  # Graphics & Vulkan
+  "mesa-vulkan-drivers"
+  "libvulkan1"
+  "vulkan-tools"
+  "libdrm2"
+  "libgbm1"
+  "firmware-linux-free"
+  "firmware-amd-graphics"
+  "intel-media-va-driver"
+  "libgl1-mesa-dri"
+  # Desktop UI Runtime & Audio
+  "nodejs"
+  "chromium"
+  "pipewire"
+  "pipewire-alsa"
+  "alsa-utils"
+  # Windows Gaming Stack
+  "wine64"
+  "dxvk"
+  "gamemode"
+  "gamescope"
+)
+
+MMDEBSTRAP_OPTIONAL_VKD3D_PACKAGES=(
+  "libvkd3d1"
+  "vkd3d"
+)
 
 CORE_BINARIES=(
   "kira-init"
@@ -101,6 +155,9 @@ Modes:
                          (<dir>/SHA256SUMS or <dir>/etc/kira/SHA256SUMS): ensures manifest exists,
                          is not a symlink, contains only safe relative regular-file entries, and
                          passes sha256sum -c --strict cleanly inside <dir>.
+  --profile <name>       Select mmdebstrap rootfs package profile: gaming-desktop (default;
+                         Vulkan/Mesa/firmware + Node.js/Chromium/PipeWire + Wine64/DXVK/GameMode/Gamescope)
+                         or minimal (headless/recovery base).
   --rootfs-fmt <fmt>     Select live rootfs filesystem format: squashfs (default) or erofs
                          (32-bit Zstd EROFS; 48-bit block addressing is never enabled).
   --qemu-smoke <sec>     Enable post-build QEMU smoke boot assertion timeout in seconds
@@ -244,6 +301,56 @@ render_pwa_lockdown_conf() {
 # RFC-W31-T3: Root-owned (0:0), strict mode 0644, zero user-writable paths permitted.
 # Format: one trusted origin per line (max 32 origins); empty by default (full lockdown).
 EOF
+}
+
+render_services_conf() {
+  cat <<EOF
+# KiraOS ${KIRA_VERSION} Boot Service Manifest (/etc/kira/services.conf)
+# Root-owned (0:0), mode 0644. Consumed by PID-1 /system/bin/kira-init.
+profile=${ISO_PROFILE}
+device_readiness=/dev/dri,/dev/input,/dev/snd
+required_groups=video,render,input,audio
+
+[service.kira-compositor]
+exec=/system/bin/kira-compositor
+groups=video,render,input
+wait_devices=/dev/dri,/dev/input
+restart=always
+
+[service.kira-bridge]
+exec=/usr/bin/node /system/shell/server/kira_bridge.mjs
+workdir=/system/shell
+env=KIRA_PORT=8787
+groups=video,input,audio
+after=kira-compositor
+restart=always
+
+[service.kira-shell]
+exec=/usr/bin/chromium --kiosk --no-first-run --disable-infobars --ozone-platform-hint=auto --enable-features=UseOzonePlatform http://127.0.0.1:8787
+workdir=/system/shell/public
+groups=video,render,input,audio
+after=kira-compositor,kira-bridge
+restart=on-failure
+EOF
+}
+
+render_udev_hardware_rules() {
+  cat <<'EOF'
+# KiraOS Real-Hardware Device Readiness Rules (/etc/udev/rules.d/70-kira-hardware.rules)
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", GROUP="video", MODE="0660"
+SUBSYSTEM=="drm", KERNEL=="renderD*", GROUP="render", MODE="0660"
+SUBSYSTEM=="input", KERNEL=="event*", GROUP="input", MODE="0660"
+SUBSYSTEM=="sound", KERNEL=="controlC*|pcm*|timer|seq", GROUP="audio", MODE="0660"
+EOF
+}
+
+get_mmdebstrap_include_csv() {
+  local IFS=,
+  if [[ "${ISO_PROFILE}" == "minimal" ]]; then
+    printf '%s' "${MMDEBSTRAP_MINIMAL_PACKAGES[*]}"
+  else
+    printf '%s' "${MMDEBSTRAP_GAMING_DESKTOP_PACKAGES[*]}"
+  fi
 }
 
 render_grub_cfg() {
@@ -490,6 +597,8 @@ run_check_toolchain() {
 
   echo "[KiraOS ISO] Toolchain Probe for KiraOS ${KIRA_VERSION_ID} (${KIRA_ARCH})"
   echo "  SOURCE_DATE_EPOCH: ${SOURCE_DATE_EPOCH}"
+  echo "  ISO profile:       ${ISO_PROFILE}"
+  echo "  APT components:    ${MMDEBSTRAP_COMPONENTS}"
   echo "  Rootfs format:     ${ROOTFS_FMT}"
   echo "  QEMU smoke (sec):  ${QEMU_SMOKE_SEC}"
   echo "=== Host ISO / Initramfs / QEMU Tools ==="
@@ -646,9 +755,23 @@ stage_kira_overlay() {
     "${target_dir}/system/bin" \
     "${target_dir}/system/shell" \
     "${target_dir}/apps" \
+    "${target_dir}/dev/dri" \
+    "${target_dir}/dev/input" \
+    "${target_dir}/dev/snd" \
+    "${target_dir}/run/kira" \
     "${target_dir}/etc/kira" \
+    "${target_dir}/etc/udev/rules.d" \
     "${target_dir}/boot/grub" \
     "${target_dir}/boot/loader/entries"
+
+  chmod 0755 -- \
+    "${target_dir}/system" \
+    "${target_dir}/system/bin" \
+    "${target_dir}/dev/dri" \
+    "${target_dir}/dev/input" \
+    "${target_dir}/dev/snd" \
+    "${target_dir}/run/kira" \
+    "${target_dir}/etc/udev/rules.d"
 
   for bin in "${CORE_BINARIES[@]}"; do
     install -m 0755 "${ROOT_DIR}/build/${bin}" "${target_dir}/system/bin/${bin}"
@@ -658,25 +781,37 @@ stage_kira_overlay() {
   rm -rf "${target_dir}/system/shell"
   mkdir -p "${target_dir}/system/shell"
   cp -a "${ROOT_DIR}/shell/." "${target_dir}/system/shell/"
+  find "${target_dir}/system/shell" -type d -exec chmod 0755 -- {} +
+  find "${target_dir}/system/shell" -type f -exec chmod 0644 -- {} +
+  if (( EUID == 0 )); then
+    chown -R 0:0 -- "${target_dir}/system/bin" "${target_dir}/system/shell"
+  fi
 
   local pwa_lockdown_path="${target_dir}/etc/kira/pwa-lockdown.conf"
-  if [[ -L "${target_dir}/etc/kira" || -L "${pwa_lockdown_path}" ]]; then
-    echo "ERROR: Refusing symlink for ${pwa_lockdown_path}" >&2
+  local services_conf_path="${target_dir}/etc/kira/services.conf"
+  local udev_rules_path="${target_dir}/etc/udev/rules.d/70-kira-hardware.rules"
+  if [[ -L "${target_dir}/etc/kira" || -L "${pwa_lockdown_path}" || -L "${services_conf_path}" || -L "${udev_rules_path}" ]]; then
+    echo "ERROR: Refusing symlink under /etc/kira or /etc/udev/rules.d" >&2
     return 1
   fi
   chmod 0755 -- "${target_dir}/etc/kira"
-  render_pwa_lockdown_conf  > "${pwa_lockdown_path}"
-  chmod 0644 -- "${pwa_lockdown_path}"
+  render_pwa_lockdown_conf   > "${pwa_lockdown_path}"
+  render_services_conf       > "${services_conf_path}"
+  render_udev_hardware_rules > "${udev_rules_path}"
+  chmod 0644 -- "${pwa_lockdown_path}" "${services_conf_path}" "${udev_rules_path}"
   if (( EUID == 0 )); then
-    chown 0:0 -- "${target_dir}/etc/kira" "${pwa_lockdown_path}"
+    chown 0:0 -- "${target_dir}/etc/kira" "${pwa_lockdown_path}" "${services_conf_path}" "${udev_rules_path}"
   fi
 
   render_os_release         > "${target_dir}/etc/os-release"
   render_grub_cfg           > "${target_dir}/boot/grub/grub.cfg"
   render_systemd_boot_entry > "${target_dir}/boot/loader/entries/kiraos.conf"
+  chmod 0644 -- "${target_dir}/etc/os-release" "${target_dir}/boot/grub/grub.cfg" "${target_dir}/boot/loader/entries/kiraos.conf"
 
   rel_files+=(
     "etc/kira/pwa-lockdown.conf"
+    "etc/kira/services.conf"
+    "etc/udev/rules.d/70-kira-hardware.rules"
     "etc/os-release"
     "boot/grub/grub.cfg"
     "boot/loader/entries/kiraos.conf"
@@ -705,6 +840,8 @@ run_dry_run() {
   echo "[KiraOS ISO] Dry-run preflight for KiraOS ${KIRA_VERSION} (${KIRA_ARCH})"
   echo "  Target ISO:        ${ISO_OUT}"
   echo "  SOURCE_DATE_EPOCH: ${SOURCE_DATE_EPOCH}"
+  echo "  ISO profile:       ${ISO_PROFILE}"
+  echo "  APT components:    ${MMDEBSTRAP_COMPONENTS}"
   echo "  Rootfs format:     ${ROOTFS_FMT}"
   echo "  QEMU smoke (sec):  ${QEMU_SMOKE_SEC}"
   echo ""
@@ -725,7 +862,10 @@ run_dry_run() {
   ├── etc/
   │   ├── kira/
   │   │   ├── pwa-lockdown.conf  (root:root 0644)
+  │   │   ├── services.conf      (root:root 0644)
   │   │   └── SHA256SUMS
+  │   ├── udev/rules.d/
+  │   │   └── 70-kira-hardware.rules (0644 video/render/input/audio)
   │   └── os-release
   └── system/
       ├── bin/
@@ -1314,12 +1454,40 @@ run_w31_check() {
     failures=$((failures + 1))
   fi
 
+  # 5. Real-hardware dual-core gaming rootfs dependencies & boot manifest staging
+  local pkg_csv services_out udev_out
+  pkg_csv="$(ISO_PROFILE="gaming-desktop" get_mmdebstrap_include_csv)"
+  for req_pkg in     mesa-vulkan-drivers libvulkan1 vulkan-tools libdrm2 libgbm1     firmware-linux-free firmware-amd-graphics intel-media-va-driver     nodejs chromium pipewire pipewire-alsa alsa-utils libgl1-mesa-dri     wine64 dxvk gamemode gamescope; do
+    if [[ ",${pkg_csv}," != *",${req_pkg},"* ]]; then
+      echo "FAIL: gaming-desktop profile missing required package: ${req_pkg}" >&2
+      failures=$((failures + 1))
+    fi
+  done
+  if [[ "${MMDEBSTRAP_COMPONENTS}" != *"main"* || "${MMDEBSTRAP_COMPONENTS}" != *"contrib"* || "${MMDEBSTRAP_COMPONENTS}" != *"non-free-firmware"* ]]; then
+    echo "FAIL: MMDEBSTRAP_COMPONENTS must include main,contrib,non-free-firmware (got '${MMDEBSTRAP_COMPONENTS}')" >&2
+    failures=$((failures + 1))
+  fi
+  services_out="$(render_services_conf)"
+  if ! grep -Fq '/system/bin/kira-compositor' <<< "${services_out}" ||      ! grep -Fq '/system/shell/server/kira_bridge.mjs' <<< "${services_out}" ||      ! grep -Fq 'chromium --kiosk' <<< "${services_out}"; then
+    echo "FAIL: render_services_conf missing kira-compositor, kira_bridge.mjs, or chromium --kiosk" >&2
+    failures=$((failures + 1))
+  fi
+  udev_out="$(render_udev_hardware_rules)"
+  if ! grep -Fq 'SUBSYSTEM=="drm"' <<< "${udev_out}" ||      ! grep -Fq 'SUBSYSTEM=="input"' <<< "${udev_out}" ||      ! grep -Fq 'SUBSYSTEM=="sound"' <<< "${udev_out}"; then
+    echo "FAIL: render_udev_hardware_rules missing drm/input/sound group rules" >&2
+    failures=$((failures + 1))
+  fi
+  if ! grep -Fq 'etc/kira/services.conf' <<< "${stage_fn_body}" ||      ! grep -Fq '70-kira-hardware.rules' <<< "${stage_fn_body}"; then
+    echo "FAIL: stage_kira_overlay missing services.conf or 70-kira-hardware.rules staging" >&2
+    failures=$((failures + 1))
+  fi
+
   if (( failures > 0 )); then
     echo "RFC-W31-T3 ISO_CHECK=FAIL (${failures} issue(s))" >&2
     return 1
   fi
 
-  echo "RFC-W31-T3 ISO_CHECK=PASS (version=${KIRA_VERSION} binaries=${present_count}/6 bytes=${total_bytes}/${max_bytes} pwa_lockdown=0644_root boot=grub+systemd-boot)"
+  echo "RFC-W31-T3 ISO_CHECK=PASS (version=${KIRA_VERSION} binaries=${present_count}/6 bytes=${total_bytes}/${max_bytes} pwa_lockdown=0644_root services_conf=0644_root profile=${ISO_PROFILE} boot=grub+systemd-boot)"
   return 0
 }
 
@@ -1364,6 +1532,8 @@ run_stage_rootfs() {
   echo "  Shell:        ${shell_count} file(s) installed in ${stage_dir}/system/shell/"
   echo "  OS Release:   ${stage_dir}/etc/os-release"
   echo "  PWA Lockdown: ${stage_dir}/etc/kira/pwa-lockdown.conf (0644)"
+  echo "  Services:     ${stage_dir}/etc/kira/services.conf (0644)"
+  echo "  HW Rules:     ${stage_dir}/etc/udev/rules.d/70-kira-hardware.rules (0644)"
   echo "  SHA256SUMS:   ${stage_dir}/etc/kira/SHA256SUMS"
   echo "  GRUB Cfg:     ${stage_dir}/boot/grub/grub.cfg"
   echo "  systemd-boot: ${stage_dir}/boot/loader/entries/kiraos.conf"
@@ -1408,6 +1578,8 @@ run_verify_rootfs() {
     "system/shell/public/index.html" \
     "etc/os-release" \
     "etc/kira/pwa-lockdown.conf" \
+    "etc/kira/services.conf" \
+    "etc/udev/rules.d/70-kira-hardware.rules" \
     "boot/grub/grub.cfg" \
     "boot/loader/entries/kiraos.conf" \
     "etc/kira/SHA256SUMS"; do
@@ -1515,13 +1687,26 @@ run_full_iso_build() {
     fi
   done
 
-  echo "[KiraOS ISO] Step 2: Bootstrapping minimal immutable Debian/Linux base (kernel + Mesa Vulkan + PipeWire)..."
+  local mmdeb_includes
+  mmdeb_includes="$(get_mmdebstrap_include_csv)"
+  echo "[KiraOS ISO] Step 2: Bootstrapping immutable Debian bookworm base (profile=${ISO_PROFILE}, components=${MMDEBSTRAP_COMPONENTS})..."
   rm -rf "${WORK_DIR}"
   mkdir -p "${ROOTFS}" "${WORK_DIR}/iso/boot/grub" "${WORK_DIR}/iso/boot/loader/entries" "${WORK_DIR}/iso/live"
 
-  # Minimal base with real GPU drivers (Mesa Vulkan/AMDGPU/Intel/Nouveau) and ZERO GNOME/KDE/systemd-desktop
-  mmdebstrap --variant=minbase \
-    --include=linux-image-amd64,live-boot,mesa-vulkan-drivers,libgl1-mesa-dri,pipewire,wpasupplicant,bluez,ca-certificates \
+  # Real-hardware base with Vulkan/Mesa/firmware, Desktop UI/Audio, and Windows Gaming stack (ZERO GNOME/KDE)
+  local -a mmdeb_args=(
+    --variant=minbase
+    "--components=${MMDEBSTRAP_COMPONENTS}"
+    "--include=${mmdeb_includes}"
+    '--customize-hook=chroot "$1" sh -c "for g in video render input audio; do getent group $g >/dev/null 2>&1 || groupadd -r $g || true; done"'
+  )
+  if [[ "${ISO_PROFILE}" == "gaming-desktop" ]]; then
+    # Stage optional vkd3d packages (libvkd3d1 / vkd3d) best-effort without breaking bookworm package availability
+    mmdeb_args+=(
+      '--customize-hook=chroot "$1" sh -c "export DEBIAN_FRONTEND=noninteractive; for pkg in libvkd3d1 vkd3d; do if apt-cache show $pkg >/dev/null 2>&1; then apt-get install -y --no-install-recommends $pkg || true; fi; done; apt-get clean"'
+    )
+  fi
+  mmdebstrap "${mmdeb_args[@]}" \
     bookworm "${ROOTFS}" http://deb.debian.org/debian
 
   echo "[KiraOS ISO] Step 3: Installing 100% Custom KiraOS ${KIRA_VERSION} Userland (/system/bin/*, /system/shell/*, /etc/os-release)..."
@@ -1659,6 +1844,19 @@ while (( $# > 0 )); do
       VERIFY_TREE_DIR="${1#*=}"
       shift
       ;;
+    --profile)
+      if (( $# < 2 )); then
+        echo "ERROR: --profile requires a value (minimal or gaming-desktop)." >&2
+        usage >&2
+        exit 2
+      fi
+      ISO_PROFILE="$2"
+      shift 2
+      ;;
+    --profile=*)
+      ISO_PROFILE="${1#*=}"
+      shift
+      ;;
     --rootfs-fmt)
       if (( $# < 2 )); then
         echo "ERROR: --rootfs-fmt requires a value (erofs or squashfs)." >&2
@@ -1696,6 +1894,12 @@ while (( $# > 0 )); do
       ;;
   esac
 done
+
+if [[ "${ISO_PROFILE}" != "minimal" && "${ISO_PROFILE}" != "gaming-desktop" ]]; then
+  echo "ERROR: --profile must be 'minimal' or 'gaming-desktop' (got '${ISO_PROFILE}')." >&2
+  usage >&2
+  exit 2
+fi
 
 if [[ "${ROOTFS_FMT}" != "squashfs" && "${ROOTFS_FMT}" != "erofs" ]]; then
   echo "ERROR: --rootfs-fmt must be 'squashfs' or 'erofs' (got '${ROOTFS_FMT}')." >&2

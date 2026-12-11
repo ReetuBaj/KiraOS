@@ -25,12 +25,22 @@ INITRAMFS_DIRS=(
   "system"
   "system/bin"
   "etc"
+  "etc/kira"
   "dev"
+  "dev/dri"
+  "dev/input"
+  "dev/snd"
   "proc"
   "sys"
   "run"
   "newroot"
   "tmp"
+)
+
+HW_DEVICE_NODE_DIRS=(
+  "dev/dri"
+  "dev/input"
+  "dev/snd"
 )
 
 MODE=""
@@ -81,9 +91,10 @@ Options:
                    build/kira-init, busybox) and report their status.
   --json           Used with --verify-stage <dir> or --check-stage: emit
                    machine-readable JSON output.
+  --w30-check      Run Wave 30 initramfs staging integrity check (JSON output).
   --w31-check      Run Wave 31 Team 3 (RFC-W31-T3) initramfs check: kira-init
-                   PID-1 staging, cpio+gzip reproducibility settings, and
-                   v0.1.0-alpha manifest consistency.
+                   PID-1 staging, real-hardware /dev/{dri,input,snd} readiness,
+                   cpio+gzip reproducibility settings, and v0.1.0-alpha manifest consistency.
   -h, --help       Show this help message and exit.
 EOF
 }
@@ -219,8 +230,13 @@ print_planned_tree() {
     echo "│       ${prefix} ${BINARIES[$i]}"
   done
   echo "├── etc/"
+  echo "│   ├── kira/"
+  echo "│   │   └── hw-readiness.conf  (DRM/evdev/ALSA device node readiness)"
   echo "│   └── os-release  (PRETTY_NAME=\"${KIRA_PRETTY_NAME}\")"
   echo "├── dev/"
+  echo "│   ├── dri/   (DRM/KMS & Vulkan GPU nodes)"
+  echo "│   ├── input/ (evdev keyboard/mouse/gamepad nodes)"
+  echo "│   └── snd/   (ALSA/PipeWire audio nodes)"
   echo "├── proc/"
   echo "├── sys/"
   echo "├── run/"
@@ -233,16 +249,21 @@ emit_cpio_manifest() {
   cat <<EOF
 # KiraOS ${KIRA_VERSION} gen_init_cpio manifest
 dir /dev 0755 0 0
+dir /dev/dri 0755 0 0
+dir /dev/input 0755 0 0
+dir /dev/snd 0755 0 0
 dir /proc 0555 0 0
 dir /sys 0555 0 0
 dir /run 0755 0 0
 dir /newroot 0755 0 0
 dir /tmp 1777 0 0
 dir /etc 0755 0 0
+dir /etc/kira 0755 0 0
 dir /system 0755 0 0
 dir /system/bin 0755 0 0
 file /init ${BUILD_DIR}/kira-init 0755 0 0
 file /etc/os-release ${src_base}/etc/os-release 0644 0 0
+file /etc/kira/hw-readiness.conf ${src_base}/etc/kira/hw-readiness.conf 0644 0 0
 EOF
   local bin
   for bin in "${BINARIES[@]}"; do
@@ -263,6 +284,25 @@ VERSION="${KIRA_VERSION}"
 VERSION_ID="0.1.0-alpha"
 PRETTY_NAME="${KIRA_PRETTY_NAME}"
 ANSI_COLOR="0;36"
+EOF
+  chmod 0644 -- "$target_file"
+}
+
+write_hw_readiness_conf() {
+  local target_file="$1"
+  if [[ -L "$target_file" ]]; then
+    echo "ERROR: refusing to write hw-readiness.conf to symlink target: '${target_file}'" >&2
+    return 1
+  fi
+  cat > "$target_file" <<EOF
+# KiraOS ${KIRA_VERSION} Early-Boot Real-Hardware Device Readiness (/etc/kira/hw-readiness.conf)
+# Verified by PID-1 /init (/system/bin/kira-init) before launching compositor, bridge, and audio.
+DRM_NODE_DIR=/dev/dri
+EVDEV_NODE_DIR=/dev/input
+ALSA_NODE_DIR=/dev/snd
+DEVTMPFS_REQUIRED=1
+REQUIRED_GROUPS=video,render,input,audio
+WAIT_TIMEOUT_MS=5000
 EOF
   chmod 0644 -- "$target_file"
 }
@@ -411,7 +451,7 @@ def normalize_entry_name(name):
 path = os.environ["ARCHIVE_PATH"]
 required_bins = [b for b in os.environ["REQUIRED_BINS"].split(",") if b]
 required_bin_entries = {f"system/bin/{b}" for b in required_bins}
-required_entries = ["init"] + [f"system/bin/{b}" for b in required_bins]
+required_entries = ["init", "dev/dri", "dev/input", "dev/snd", "etc/kira/hw-readiness.conf"] + [f"system/bin/{b}" for b in required_bins]
 
 entries = set()
 entry_count = 0
@@ -651,6 +691,27 @@ else:
         issues.append("init is not executable: /init")
     else:
         init_present = True
+
+for hw_rel in ("dev/dri", "dev/input", "dev/snd"):
+    hw_path = os.path.join(check_dir, hw_rel)
+    try:
+        hw_st = os.lstat(hw_path)
+    except OSError:
+        issues.append(f"missing real-hardware device node directory: /{hw_rel}")
+    else:
+        if stat.S_ISLNK(hw_st.st_mode):
+            issues.append(f"hardware device directory must not be a symlink: /{hw_rel}")
+        elif not stat.S_ISDIR(hw_st.st_mode):
+            issues.append(f"hardware device path is not a directory: /{hw_rel}")
+
+hw_conf_path = os.path.join(check_dir, "etc/kira/hw-readiness.conf")
+try:
+    hw_conf_st = os.lstat(hw_conf_path)
+except OSError:
+    issues.append("missing hardware readiness manifest: /etc/kira/hw-readiness.conf")
+else:
+    if stat.S_ISLNK(hw_conf_st.st_mode) or not stat.S_ISREG(hw_conf_st.st_mode):
+        issues.append("hardware readiness manifest must be a regular file: /etc/kira/hw-readiness.conf")
 
 
 def is_within_root(path_to_check):
@@ -1059,6 +1120,19 @@ stage_initramfs() {
     exit 1
   }
   write_os_release "${dir}/etc/os-release"
+  local hw_dir
+  for hw_dir in "${HW_DEVICE_NODE_DIRS[@]}"; do
+    [[ ! -L "${dir}/${hw_dir}" ]] || {
+      echo "ERROR: refusing symlinked hardware device directory: '${dir}/${hw_dir}'" >&2
+      exit 1
+    }
+    chmod 0755 -- "${dir}/${hw_dir}"
+  done
+  [[ ! -L "${dir}/etc/kira/hw-readiness.conf" ]] || {
+    echo "ERROR: refusing to overwrite symlink: '${dir}/etc/kira/hw-readiness.conf'" >&2
+    exit 1
+  }
+  write_hw_readiness_conf "${dir}/etc/kira/hw-readiness.conf"
   [[ ! -L "${dir}/init" ]] || {
     echo "ERROR: refusing to overwrite symlink init target: '${dir}/init'" >&2
     exit 1
@@ -1110,6 +1184,46 @@ stage_initramfs() {
 
     verify_cpio_gz "$archive_out"
   fi
+}
+
+run_w30_check() {
+  local init_bin="${BUILD_DIR}/kira-init"
+  local pid1_ok="false"
+  local hw_ready="false"
+  local six_ok="false"
+  local bin bin_path magic present_count=0
+
+  if [[ -f "${init_bin}" && ! -L "${init_bin}" && -x "${init_bin}" ]]; then
+    magic="$(od -An -tx1 -N5 -- "${init_bin}" 2>/dev/null | tr -d ' 
+' || true)"
+    if [[ "${magic}" == "7f454c4602" ]]; then
+      pid1_ok="true"
+    fi
+  fi
+
+  local manifest_out
+  manifest_out="$(emit_cpio_manifest "<stage_dir>")"
+  if grep -Fq "dir /dev/dri 0755 0 0" <<< "${manifest_out}" &&      grep -Fq "dir /dev/input 0755 0 0" <<< "${manifest_out}" &&      grep -Fq "dir /dev/snd 0755 0 0" <<< "${manifest_out}" &&      grep -Fq "file /etc/kira/hw-readiness.conf <stage_dir>/etc/kira/hw-readiness.conf 0644 0 0" <<< "${manifest_out}"; then
+    hw_ready="true"
+  fi
+
+  for bin in "${BINARIES[@]}"; do
+    bin_path="${BUILD_DIR}/${bin}"
+    if [[ -f "${bin_path}" && ! -L "${bin_path}" && -x "${bin_path}" ]]; then
+      magic="$(od -An -tx1 -N5 -- "${bin_path}" 2>/dev/null | tr -d ' 
+' || true)"
+      if [[ "${magic}" == "7f454c4602" ]]; then
+        present_count=$((present_count + 1))
+      fi
+    fi
+  done
+  if (( present_count == 6 && ${#BINARIES[@]} == 6 )); then
+    six_ok="true"
+  fi
+
+  printf '{"initramfs_stage":"ok","pid1_init_staged":%s,"hw_dev_nodes_ready":%s,"six_binaries_present":%s,"version":"%s"}
+'     "${pid1_ok}"     "${hw_ready}"     "${six_ok}"     "${KIRA_VERSION}"
+  return 0
 }
 
 run_w31_check() {
@@ -1208,12 +1322,29 @@ run_w31_check() {
     failures=$((failures + 1))
   fi
 
+  # 4. Real-hardware DRM (/dev/dri), evdev (/dev/input), and ALSA (/dev/snd) device node readiness
+  local hw_node
+  for hw_node in "/dev/dri" "/dev/input" "/dev/snd"; do
+    if ! grep -Fq "dir ${hw_node} 0755 0 0" <<< "${manifest_out}"; then
+      echo "FAIL: CPIO manifest missing real-hardware device node directory: ${hw_node}" >&2
+      failures=$((failures + 1))
+    fi
+  done
+  if ! grep -Fq "file /etc/kira/hw-readiness.conf <stage_dir>/etc/kira/hw-readiness.conf 0644 0 0" <<< "${manifest_out}"; then
+    echo "FAIL: CPIO manifest missing /etc/kira/hw-readiness.conf entry" >&2
+    failures=$((failures + 1))
+  fi
+  if ! grep -Fq 'write_hw_readiness_conf "${dir}/etc/kira/hw-readiness.conf"' <<< "${stage_body}"; then
+    echo "FAIL: stage_initramfs missing write_hw_readiness_conf invocation" >&2
+    failures=$((failures + 1))
+  fi
+
   if (( failures > 0 )); then
     echo "RFC-W31-T3 INITRAMFS_CHECK=FAIL (${failures} issue(s))" >&2
     return 1
   fi
 
-  echo "RFC-W31-T3 INITRAMFS_CHECK=PASS (version=${KIRA_VERSION} pid1=/init binaries=${present_count}/6 bytes=${total_bytes}/${max_bytes} pack=${pack_backend} sde=${SOURCE_DATE_EPOCH})"
+  echo "RFC-W31-T3 INITRAMFS_CHECK=PASS (version=${KIRA_VERSION} pid1=/init hw_dev=/dev/dri+/dev/input+/dev/snd binaries=${present_count}/6 bytes=${total_bytes}/${max_bytes} pack=${pack_backend} sde=${SOURCE_DATE_EPOCH})"
   return 0
 }
 
@@ -1271,6 +1402,10 @@ while [[ $# -gt 0 ]]; do
       JSON_OUTPUT=1
       shift
       ;;
+    --w30-check)
+      MODE="w30-check"
+      shift
+      ;;
     --w31-check)
       MODE="w31-check"
       shift
@@ -1311,6 +1446,9 @@ case "$MODE" in
     ;;
   check-stage)
     check_stage_prereqs "$JSON_OUTPUT"
+    ;;
+  w30-check)
+    run_w30_check
     ;;
   w31-check)
     run_w31_check

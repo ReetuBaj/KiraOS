@@ -5609,6 +5609,329 @@ async function handleApiSchedStatus(res) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Low-RAM Dual-Core Game Mode Suspend/Resume Lifecycle
+// ---------------------------------------------------------------------------
+
+const GAMEMODE_RENDERERS = new Set(['auto', 'dxvk', 'wined3d']);
+const GAMEMODE_PROTON_SCRIPT = path.join(REPO_ROOT, 'scripts', 'kira-proton-launch.sh');
+const GAMEMODE_MAX_SUSPEND_PIDS = 32;
+const GAMEMODE_LAUNCH_TIMEOUT_MS = 30000;
+
+const gamemodeSessionState = {
+  active: false,
+  target: null,
+  renderer: 'auto',
+  suspendedPids: [],
+  governorHint: 'balanced',
+  pollingPaused: false,
+  heavyUiHelpersPaused: false,
+  startedAt: null,
+  endedAt: null,
+  lastExitCode: null,
+  lastError: null,
+  activeChild: null,
+};
+
+function buildGamemodeStatusPayload() {
+  return {
+    ok: true,
+    active: gamemodeSessionState.active,
+    target: gamemodeSessionState.target,
+    renderer: gamemodeSessionState.renderer,
+    suspendedPids: [...gamemodeSessionState.suspendedPids],
+    governorHint: gamemodeSessionState.governorHint,
+    pollingPaused: gamemodeSessionState.pollingPaused,
+    heavyUiHelpersPaused: gamemodeSessionState.heavyUiHelpersPaused,
+    startedAt: gamemodeSessionState.startedAt,
+    endedAt: gamemodeSessionState.endedAt,
+    lastExitCode: gamemodeSessionState.lastExitCode,
+    lastError: gamemodeSessionState.lastError,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+function parseSafeSuspendPids(rawPids) {
+  let items = [];
+  if (Array.isArray(rawPids)) {
+    items = rawPids;
+  } else if (typeof rawPids === 'string' && rawPids.trim().length > 0) {
+    items = rawPids.split(',');
+  } else {
+    return [];
+  }
+
+  const out = [];
+  const seen = new Set();
+  for (const item of items) {
+    if (out.length >= GAMEMODE_MAX_SUSPEND_PIDS) break;
+    const str = String(item).trim();
+    if (!/^\d+$/.test(str)) continue;
+    const pid = Number.parseInt(str, 10);
+    if (!Number.isSafeInteger(pid) || pid <= 1 || pid > 2147483647) continue;
+    if (pid === process.pid || pid === process.ppid) continue;
+    if (seen.has(pid)) continue;
+    seen.add(pid);
+    out.push(pid);
+  }
+  return out;
+}
+
+function suspendBackgroundHelpersForGamemode(candidatePids) {
+  const suspended = [];
+  gamemodeSessionState.pollingPaused = true;
+  gamemodeSessionState.heavyUiHelpersPaused = true;
+  gamemodeSessionState.governorHint = 'gamemode';
+
+  for (const pid of candidatePids) {
+    if (pid <= 1 || pid === process.pid || pid === process.ppid) continue;
+    try {
+      process.kill(pid, 'SIGSTOP');
+      suspended.push(pid);
+    } catch {
+      // Ignore non-existent or unpermitted PIDs safely
+    }
+  }
+  gamemodeSessionState.suspendedPids = suspended;
+  return suspended;
+}
+
+function restoreBackgroundHelpersAfterGamemode(exitCode = null, errMsg = null) {
+  const toResume = [...gamemodeSessionState.suspendedPids];
+  for (const pid of toResume) {
+    if (pid <= 1 || pid === process.pid || pid === process.ppid) continue;
+    try {
+      process.kill(pid, 'SIGCONT');
+    } catch {
+      // Ignore already-exited PIDs safely
+    }
+  }
+  gamemodeSessionState.active = false;
+  gamemodeSessionState.suspendedPids = [];
+  gamemodeSessionState.governorHint = 'balanced';
+  gamemodeSessionState.pollingPaused = false;
+  gamemodeSessionState.heavyUiHelpersPaused = false;
+  gamemodeSessionState.endedAt = new Date().toISOString();
+  gamemodeSessionState.lastExitCode = exitCode;
+  gamemodeSessionState.lastError = errMsg ? sanitizeHostPath(String(errMsg)) : null;
+  gamemodeSessionState.activeChild = null;
+}
+
+function handleApiGamemodeStatus(res) {
+  sendJson(res, 200, buildGamemodeStatusPayload());
+}
+
+async function handleApiGamemodeLaunch(req, res) {
+  const startedAt = Date.now();
+  let body;
+  try {
+    body = await readJsonBody(req, res);
+  } catch (err) {
+    sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+    return;
+  }
+
+  if (gamemodeSessionState.active) {
+    sendJson(res, 409, {
+      ok: false,
+      error: 'A Game Mode session is already active',
+      status: buildGamemodeStatusPayload(),
+    });
+    return;
+  }
+
+  const rawTarget = typeof body.target === 'string' ? body.target.trim() : '';
+  const rawRenderer = typeof body.renderer === 'string' ? body.renderer.trim().toLowerCase() : 'auto';
+  const dryRun = Boolean(body.dryRun);
+
+  if (!rawTarget || rawTarget.length > 512 || rawTarget.includes('\0') || /[\r\n\x00-\x1f\x7f]/.test(rawTarget)) {
+    sendJson(res, 400, { ok: false, error: 'Missing or invalid "target" path' });
+    return;
+  }
+  if (rawTarget.startsWith('-') || rawTarget.includes('..')) {
+    sendJson(res, 400, { ok: false, error: 'Invalid "target": leading "-" and ".." traversal are forbidden' });
+    return;
+  }
+  if (!GAMEMODE_RENDERERS.has(rawRenderer)) {
+    sendJson(res, 400, {
+      ok: false,
+      error: 'Invalid "renderer": must be one of "auto", "dxvk", or "wined3d"',
+      allowed: Array.from(GAMEMODE_RENDERERS),
+    });
+    return;
+  }
+
+  // Strictly validate scripts/kira-proton-launch.sh via realpath + isInsideDir
+  let realLauncherScript;
+  try {
+    realLauncherScript = await fs.promises.realpath(GAMEMODE_PROTON_SCRIPT);
+    if (!isInsideDir(REAL_REPO_ROOT, realLauncherScript)) {
+      sendJson(res, 403, { ok: false, error: 'Launcher script symlink escape outside kiraos-os/ is forbidden' });
+      return;
+    }
+  } catch {
+    sendJson(res, 500, { ok: false, error: 'scripts/kira-proton-launch.sh not found' });
+    return;
+  }
+
+  // Validate target path inside REPO_ROOT via realpath + isInsideDir (or safe basename for dryRun)
+  let validatedTarget = '';
+  let displayTarget = rawTarget;
+  const cleanedTarget = rawTarget.replace(/^\/+/, '');
+  const resolvedTarget = path.resolve(REPO_ROOT, cleanedTarget);
+  if (!isInsideDir(REPO_ROOT, resolvedTarget)) {
+    sendJson(res, 403, { ok: false, error: 'Target path traversal outside kiraos-os/ is forbidden' });
+    return;
+  }
+  try {
+    const realTarget = await fs.promises.realpath(resolvedTarget);
+    if (!isInsideDir(REAL_REPO_ROOT, realTarget)) {
+      sendJson(res, 403, { ok: false, error: 'Target symlink escape outside kiraos-os/ is forbidden' });
+      return;
+    }
+    validatedTarget = realTarget;
+    displayTarget = path.relative(REAL_REPO_ROOT, realTarget) || path.basename(realTarget);
+  } catch {
+    if (dryRun && /^[a-zA-Z0-9._-]+$/.test(rawTarget)) {
+      validatedTarget = rawTarget;
+      displayTarget = rawTarget;
+    } else {
+      sendJson(res, 404, { ok: false, error: 'Target executable not found inside kiraos-os/' });
+      return;
+    }
+  }
+
+  const candidatePids = parseSafeSuspendPids(body.suspendPids);
+  let restored = false;
+  const ensureRestored = (exitCode, errMsg) => {
+    if (restored) return;
+    restored = true;
+    restoreBackgroundHelpersAfterGamemode(exitCode, errMsg);
+  };
+
+  let launchResult = {
+    ok: false,
+    exitCode: 1,
+    stdout: '',
+    stderr: '',
+    error: null,
+  };
+  let suspendedSnapshot = [];
+
+  try {
+    gamemodeSessionState.active = true;
+    gamemodeSessionState.target = displayTarget;
+    gamemodeSessionState.renderer = rawRenderer;
+    gamemodeSessionState.startedAt = new Date().toISOString();
+    gamemodeSessionState.endedAt = null;
+    gamemodeSessionState.lastExitCode = null;
+    gamemodeSessionState.lastError = null;
+    suspendedSnapshot = suspendBackgroundHelpersForGamemode(candidatePids);
+
+    const scriptArgs = ['--norc', '--noprofile', realLauncherScript, '--renderer', rawRenderer];
+    if (dryRun) {
+      scriptArgs.push('--dry-run');
+    }
+    scriptArgs.push(validatedTarget);
+
+    const childEnv = {
+      ...process.env,
+      BASH_ENV: '',
+      KIRA_GAMEMODE_HINT: '1',
+      KIRA_GAMEMODE_RENDERER: rawRenderer,
+    };
+    if (suspendedSnapshot.length > 0) {
+      childEnv.KIRA_GAMEMODE_SUSPEND_PIDS = suspendedSnapshot.join(',');
+    }
+
+    launchResult = await new Promise((resolve) => {
+      let settled = false;
+      const finish = (outcome) => {
+        if (settled) return;
+        settled = true;
+        ensureRestored(outcome.exitCode, outcome.error);
+        resolve(outcome);
+      };
+
+      const child = execFile(
+        '/bin/bash',
+        scriptArgs,
+        {
+          cwd: REPO_ROOT,
+          timeout: GAMEMODE_LAUNCH_TIMEOUT_MS,
+          maxBuffer: 2 * 1024 * 1024,
+          encoding: 'utf8',
+          env: childEnv,
+        },
+        (err, stdout, stderr) => {
+          if (err) {
+            finish({
+              ok: false,
+              exitCode: typeof err.code === 'number' ? err.code : 1,
+              stdout: stdout || '',
+              stderr: stderr || '',
+              error: err.message,
+            });
+            return;
+          }
+          finish({
+            ok: true,
+            exitCode: 0,
+            stdout: stdout || '',
+            stderr: stderr || '',
+            error: null,
+          });
+        }
+      );
+
+      gamemodeSessionState.activeChild = child;
+      child.once('error', (err) => {
+        ensureRestored(1, err?.message || 'Failed to spawn game launcher');
+      });
+      child.once('close', (code) => {
+        ensureRestored(typeof code === 'number' ? code : null, null);
+      });
+    });
+  } catch (err) {
+    launchResult = {
+      ok: false,
+      exitCode: 1,
+      stdout: '',
+      stderr: '',
+      error: err?.message || 'Unexpected error during Game Mode launch',
+    };
+    ensureRestored(1, launchResult.error);
+  } finally {
+    ensureRestored(launchResult.exitCode, launchResult.error);
+  }
+
+  const durationMs = Date.now() - startedAt;
+  recordSecurityAuditEvent({
+    route: '/api/gamemode/launch',
+    method: 'POST',
+    action: dryRun ? 'gamemode_dry_run' : 'gamemode_launch',
+    target: displayTarget,
+    status: launchResult.ok ? 200 : 500,
+    ok: launchResult.ok,
+    durationMs,
+    detail: `renderer=${rawRenderer},suspended=${suspendedSnapshot.length},exitCode=${launchResult.exitCode}`,
+  });
+
+  sendJson(res, launchResult.ok ? 200 : 500, {
+    ok: launchResult.ok,
+    target: displayTarget,
+    renderer: rawRenderer,
+    dryRun,
+    suspendedPidsDuringSession: suspendedSnapshot,
+    exitCode: launchResult.exitCode,
+    stdout: sanitizeHostPath(launchResult.stdout),
+    stderr: sanitizeHostPath(launchResult.stderr),
+    error: launchResult.error ? sanitizeHostPath(launchResult.error) : null,
+    gamemode: buildGamemodeStatusPayload(),
+    durationMs,
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     let urlObj;
@@ -5762,6 +6085,14 @@ const server = http.createServer(async (req, res) => {
       }
       if (method === 'GET' && pathname === '/api/gaming/readiness') {
         await handleApiGamingReadiness(res);
+        return;
+      }
+      if (method === 'GET' && pathname === '/api/gamemode/status') {
+        handleApiGamemodeStatus(res);
+        return;
+      }
+      if (method === 'POST' && pathname === '/api/gamemode/launch') {
+        await handleApiGamemodeLaunch(req, res);
         return;
       }
       if (method === 'GET' && pathname === '/api/boot/initramfs') {
@@ -5920,6 +6251,9 @@ server.listen(PORT, HOST, () => {
 function shutdown(signal) {
   console.log(`[kira-bridge] Received ${signal}, shutting down...`);
   clearMicPillAutoDisarmTimer();
+  if (gamemodeSessionState.active || gamemodeSessionState.suspendedPids.length > 0) {
+    restoreBackgroundHelpersAfterGamemode(null, 'server_shutdown');
+  }
   for (const [id, entry] of activeStreams.entries()) {
     entry.cancelled = true;
     entry.reason = 'server_shutdown';
