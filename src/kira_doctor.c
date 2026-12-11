@@ -274,7 +274,7 @@ int kira_doctor_check_proc(const kira_doctor_config_t *cfg, kira_doctor_check_t 
     if (stat(proc_dir, &st) != 0 || !S_ISDIR(st.st_mode)) {
         out->status = KIRA_DOC_CRITICAL;
         snprintf(out->message, sizeof(out->message),
-                 "%s is missing or not a directory (%s)", proc_dir, strerror(errno));
+                 "%.128s is missing or not a directory (%.64s)", proc_dir, strerror(errno));
         safe_copy(out->remediation, sizeof(out->remediation),
                   "Mount procfs: mount -t proc proc /proc");
         out->duration_us = monotonic_us() - t0;
@@ -301,26 +301,26 @@ int kira_doctor_check_proc(const kira_doctor_config_t *cfg, kira_doctor_check_t 
     if (!magic_ok) {
         out->status = KIRA_DOC_CRITICAL;
         snprintf(out->message, sizeof(out->message),
-                 "%s exists but is not mounted as procfs", proc_dir);
+                 "%.128s exists but is not mounted as procfs", proc_dir);
         safe_copy(out->remediation, sizeof(out->remediation),
                   "Mount procfs: mount -t proc proc /proc");
     } else if (!has_stat && !has_mounts) {
         out->status = KIRA_DOC_CRITICAL;
         snprintf(out->message, sizeof(out->message),
-                 "%s is inaccessible (neither stat nor mounts readable)", proc_dir);
+                 "%.128s is inaccessible (neither stat nor mounts readable)", proc_dir);
         safe_copy(out->remediation, sizeof(out->remediation),
                   "Verify procfs mount options and permissions on /proc");
     } else if (!has_stat || !has_mounts) {
         out->status = KIRA_DOC_DEGRADED;
         snprintf(out->message, sizeof(out->message),
-                 "%s partially readable (stat=%s, mounts=%s)",
+                 "%.128s partially readable (stat=%s, mounts=%s)",
                  proc_dir, has_stat ? "ok" : "missing", has_mounts ? "ok" : "missing");
         safe_copy(out->remediation, sizeof(out->remediation),
                   "Check hidepid or container procfs mount restrictions");
     } else {
         out->status = KIRA_DOC_HEALTHY;
         snprintf(out->message, sizeof(out->message),
-                 "%s mounted and kernel interfaces (stat, mounts) readable", proc_dir);
+                 "%.128s mounted and kernel interfaces (stat, mounts) readable", proc_dir);
     }
 
     out->duration_us = monotonic_us() - t0;

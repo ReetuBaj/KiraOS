@@ -158,7 +158,7 @@ void kira_ssh_sha256(const uint8_t *data, size_t len,
  * Embedded Base64 (RFC 4648)
  * ========================================================================= */
 
-static const char B64_ENC_TABLE[64] =
+static const char B64_ENC_TABLE[65] =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 static int b64_char_val(unsigned char c) {

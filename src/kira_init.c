@@ -3618,7 +3618,7 @@ static int kira_init_selftest(void) {
         char kill_val = '\0';
         int kread = open(kill_path, O_RDONLY | O_CLOEXEC);
         if (kread >= 0) {
-            (void)read(kread, &kill_val, 1);
+            ssize_t krd = read(kread, &kill_val, 1); (void)krd;
             (void)close(kread);
         }
         (void)close(dirfd);

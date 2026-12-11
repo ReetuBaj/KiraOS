@@ -208,7 +208,7 @@ kira_dnd_err_t kira_dnd_percent_encode_path(const char *path,
                                             char *dst,
                                             size_t dst_cap,
                                             size_t *out_len) {
-    static const char k_hex_upper[16] = "0123456789ABCDEF";
+    static const char k_hex_upper[17] = "0123456789ABCDEF";
 
     if (dst == NULL || dst_cap == 0 || (path == NULL && path_len > 0)) {
         return KIRA_DND_ERR_INVALID;

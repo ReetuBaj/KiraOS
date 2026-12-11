@@ -36,10 +36,11 @@ static uint32_t ls_host_to_be32(uint32_t h)
 
 static bool ls_valid_capport_uri(const uint8_t *val, size_t olen)
 {
-    static const char prefix[8] = "https://";
-    if (olen <= sizeof(prefix) || olen >= sizeof(((kira_lease_seal_t *)0)->capport_uri))
+    static const char prefix[9] = "https://";
+    const size_t prefix_len = 8U;
+    if (olen <= prefix_len || olen >= sizeof(((kira_lease_seal_t *)0)->capport_uri))
         return false;
-    if (memcmp(val, prefix, sizeof(prefix)) != 0)
+    if (memcmp(val, prefix, prefix_len) != 0)
         return false;
     for (size_t i = 0U; i < olen; ++i) {
         if (val[i] < 0x21U || val[i] >= 0x7FU)

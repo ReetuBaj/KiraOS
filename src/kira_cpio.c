@@ -13,7 +13,7 @@ static size_t cpio_pad4(size_t n) {
 }
 
 static void write_hex8(uint8_t *dst, uint32_t val) {
-    static const char hex_digits[16] = "0123456789ABCDEF";
+    static const char hex_digits[17] = "0123456789ABCDEF";
     for (int i = 7; i >= 0; --i) {
         dst[i] = (uint8_t)hex_digits[val & 0x0FU];
         val >>= 4;

@@ -153,7 +153,7 @@ static void tx_sha256_update(tx_sha256_ctx_t *ctx, const void *data, size_t len)
 }
 
 static void tx_sha256_final_hex(tx_sha256_ctx_t *ctx, char out_hex[65]) {
-    static const char hex_chars[16] = "0123456789abcdef";
+    static const char hex_chars[17] = "0123456789abcdef";
     uint64_t total_bits = ctx->bitcount;
 
     ctx->buf[ctx->buflen++] = 0x80U;

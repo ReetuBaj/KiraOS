@@ -236,7 +236,7 @@ kira_vpn_err_t kira_vpn_key_validate(const char *b64_key) {
 
 kira_vpn_err_t kira_vpn_key_encode(const uint8_t key[KIRA_VPN_KEY_BYTES],
                                    char out_b64[KIRA_VPN_KEY_B64_BUF]) {
-    static const char kB64Table[64] =
+    static const char kB64Table[65] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     if (!key || !out_b64) {

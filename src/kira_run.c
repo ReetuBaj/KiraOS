@@ -4358,9 +4358,10 @@ static int selftest_w21_worker_blastdoor(void) {
 #if defined(__linux__)
     int mfd = memfd_create("kira_worker_selftest", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     if (mfd < 0) return -10;
-    const char payload[16] = "KIRA_WORKER_OK!!";
-    ssize_t wn = write(mfd, payload, sizeof(payload));
-    if (wn != (ssize_t)sizeof(payload)) {
+    const char payload[17] = "KIRA_WORKER_OK!!";
+    const size_t payload_len = 16U;
+    ssize_t wn = write(mfd, payload, payload_len);
+    if (wn != (ssize_t)payload_len) {
         close(mfd);
         return -11;
     }

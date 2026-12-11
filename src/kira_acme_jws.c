@@ -212,7 +212,7 @@ void kira_jws_sha256(const uint8_t *data, size_t len,
  * RFC 4648 Section 5 Padding-Free Base64url Codec
  * ============================================================================ */
 
-static const char kira_jws_b64u_alphabet[64] =
+static const char kira_jws_b64u_alphabet[65] =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 static int kira_jws_b64u_val(unsigned char c) {

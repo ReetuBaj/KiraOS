@@ -207,7 +207,7 @@ void kira_sha256(const uint8_t *data, size_t len, uint8_t out_digest[KIRA_SHA256
 }
 
 void kira_sha256_hex(const uint8_t digest[KIRA_SHA256_DIGEST_SIZE], char out_hex[KIRA_SHA256_HEX_SIZE]) {
-    static const char HEX_DIGITS[16] = "0123456789abcdef";
+    static const char HEX_DIGITS[17] = "0123456789abcdef";
     if (digest == NULL || out_hex == NULL) {
         return;
     }

@@ -402,9 +402,16 @@ int kira_vec_rescore_int8_pread(int fd,
     }
 
     uint8_t buf[8U + KIRA_VEC_MAX_DIM];
+    if (total_bytes > sizeof(buf)) {
+        return KIRA_VEC_ERR_ARGS;
+    }
     size_t got = 0U;
     while (got < total_bytes) {
-        ssize_t n = pread(fd, buf + got, total_bytes - got, record_offset + (off_t)got);
+        size_t rem = total_bytes - got;
+        if (rem > sizeof(buf) - got) {
+            return KIRA_VEC_ERR_IO;
+        }
+        ssize_t n = pread(fd, buf + got, rem, record_offset + (off_t)got);
         if (n < 0) {
             if (errno == EINTR) {
                 continue;

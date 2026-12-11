@@ -735,13 +735,13 @@ int kira_kv_put(kira_kv_t *kv,
                                val, (uint32_t)val_len,
                                &written);
     if (rc != KIRA_KV_OK) {
-        (void)ftruncate(kv->fd, (off_t)prev_offset);
+        if (ftruncate(kv->fd, (off_t)prev_offset) != 0) { /* rollback best-effort */ }
         (void)lseek(kv->fd, (off_t)prev_offset, SEEK_SET);
         return rc;
     }
 
     if (kv->sync_on_write && fsync(kv->fd) != 0) {
-        (void)ftruncate(kv->fd, (off_t)prev_offset);
+        if (ftruncate(kv->fd, (off_t)prev_offset) != 0) { /* rollback best-effort */ }
         (void)lseek(kv->fd, (off_t)prev_offset, SEEK_SET);
         return KIRA_KV_ERR_IO;
     }
@@ -749,7 +749,7 @@ int kira_kv_put(kira_kv_t *kv,
     bool existed = false;
     rc = table_put(kv, key, (uint32_t)key_len, val, (uint32_t)val_len, seq_no, &existed);
     if (rc != KIRA_KV_OK) {
-        (void)ftruncate(kv->fd, (off_t)prev_offset);
+        if (ftruncate(kv->fd, (off_t)prev_offset) != 0) { /* rollback best-effort */ }
         (void)lseek(kv->fd, (off_t)prev_offset, SEEK_SET);
         if (kv->sync_on_write) {
             (void)fsync(kv->fd);
@@ -851,13 +851,13 @@ int kira_kv_del(kira_kv_t *kv, const void *key, size_t key_len) {
                                key, (uint32_t)key_len,
                                NULL, 0U, &written);
     if (rc != KIRA_KV_OK) {
-        (void)ftruncate(kv->fd, (off_t)prev_offset);
+        if (ftruncate(kv->fd, (off_t)prev_offset) != 0) { /* rollback best-effort */ }
         (void)lseek(kv->fd, (off_t)prev_offset, SEEK_SET);
         return rc;
     }
 
     if (kv->sync_on_write && fsync(kv->fd) != 0) {
-        (void)ftruncate(kv->fd, (off_t)prev_offset);
+        if (ftruncate(kv->fd, (off_t)prev_offset) != 0) { /* rollback best-effort */ }
         (void)lseek(kv->fd, (off_t)prev_offset, SEEK_SET);
         return KIRA_KV_ERR_IO;
     }
