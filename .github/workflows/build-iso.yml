@@ -36,7 +36,7 @@ jobs:
       - name: Install ISO Build Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc make mmdebstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin xorriso mtools
+          sudo apt-get install -y gcc make mmdebstrap debian-archive-keyring squashfs-tools grub-pc-bin grub-efi-amd64-bin xorriso mtools
       - name: Build Bootable KiraOS UEFI ISO
         run: sudo bash scripts/kira-build-iso.sh
       - name: Upload Bootable KiraOS ISO
