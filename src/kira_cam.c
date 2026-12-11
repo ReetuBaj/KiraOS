@@ -239,7 +239,7 @@ static void kira_cam_probe_device(const char *v4l2_dir,
     dev->video_index = video_index;
     dev->stream_index = -1;
     kira_cam_copy_str(dev->node_name, sizeof(dev->node_name), node_name);
-    (void)snprintf(dev->dev_path, sizeof(dev->dev_path), "/dev/%s", node_name);
+    (void)snprintf(dev->dev_path, sizeof(dev->dev_path), "/dev/%.250s", node_name);
     kira_cam_copy_str(dev->bus, sizeof(dev->bus), "UNKNOWN");
 
     char path[512];

@@ -823,14 +823,20 @@ static void ksdf_rasterize_glyph_aa(u32 gi) {
         u32 hy = ay * 2U;
         for (u32 ax = 0U; ax < KSDF_AA_W; ax++) {
             u32 hx = ax * 2U, sum = 0U;
-            if (hy < KSDF_HI_H && hx < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy][hx] * 3U;
-            if (hy < KSDF_HI_H && hx + 1U < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy][hx + 1U] * 3U;
-            if (hy + 1U < KSDF_HI_H && hx < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy + 1U][hx] * 3U;
-            if (hy + 1U < KSDF_HI_H && hx + 1U < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy + 1U][hx + 1U] * 3U;
-            if (hy < KSDF_HI_H && hx > 0U) sum += g_ksdf_glyph_hi[hy][hx - 1U];
-            if (hy < KSDF_HI_H && hx + 2U < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy][hx + 2U];
-            if (hy + 1U < KSDF_HI_H && hx > 0U) sum += g_ksdf_glyph_hi[hy + 1U][hx - 1U];
-            if (hy + 1U < KSDF_HI_H && hx + 2U < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy + 1U][hx + 2U];
+            if (hy >= KSDF_HI_H) {
+                g_ksdf_glyph_aa[ay][ax] = 0U;
+                continue;
+            }
+            if (hx < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy][hx] * 3U;
+            if (hx + 1U < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy][hx + 1U] * 3U;
+            if (hx > 0U && (hx - 1U) < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy][hx - 1U];
+            if (hx + 2U < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy][hx + 2U];
+            if (hy + 1U < KSDF_HI_H) {
+                if (hx < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy + 1U][hx] * 3U;
+                if (hx + 1U < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy + 1U][hx + 1U] * 3U;
+                if (hx > 0U && (hx - 1U) < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy + 1U][hx - 1U];
+                if (hx + 2U < KSDF_HI_W) sum += g_ksdf_glyph_hi[hy + 1U][hx + 2U];
+            }
             u32 cov = (sum + 8U) >> 4;
             g_ksdf_glyph_aa[ay][ax] = (u8)((cov > 255U) ? 255U : cov);
         }
