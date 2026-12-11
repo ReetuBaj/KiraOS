@@ -1,0 +1,2812 @@
+/**
+ * KiraFiles Manager App for kira-shell (KiraOS v0.1.0-alpha)
+ * Modern macOS Finder / ChromeOS Files inspired split-pane file browser.
+ * Pure ES Module.
+ */
+
+const STYLE_ID = 'kira-files-app-styles';
+
+const SIDEBAR_LOCATIONS = [
+  { label: 'Workspace Root', path: '', icon: 'workspace' },
+  { label: 'build', path: 'build', icon: 'folder' },
+  { label: 'src', path: 'src', icon: 'codeFolder' },
+  { label: 'include', path: 'include', icon: 'headerFolder' },
+  { label: 'shell', path: 'shell', icon: 'shellFolder' },
+  { label: 'docs/research', path: 'docs/research', icon: 'doc' },
+  { label: 'scripts', path: 'scripts', icon: 'scriptFolder' },
+  { label: 'docs', path: 'docs', icon: 'docFolder' },
+];
+
+const QUICK_JUMP_CHIPS = [
+  { label: 'build', path: 'build' },
+  { label: 'src', path: 'src' },
+  { label: 'include', path: 'include' },
+  { label: 'shell', path: 'shell' },
+  { label: 'docs/research', path: 'docs/research' },
+];
+
+const BINARY_EXTENSIONS = new Set([
+  'exe', 'dll', 'apk', 'elf', 'so', 'bin', 'o', 'out', 'dylib',
+]);
+
+const CODE_EXTENSIONS = new Set([
+  'c', 'h', 'cc', 'cpp', 'cxx', 'hpp', 'hh',
+  'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx',
+  'py', 'sh', 'bash', 'zsh', 'rs', 'go',
+  'css', 'scss', 'html', 'htm', 'xml', 'svg',
+  'json', 'yaml', 'yml', 'toml', 'ini', 'conf',
+  'mk', 'cmake', 'asm', 's', 'S', 'ld',
+]);
+
+const DOC_EXTENSIONS = new Set([
+  'md', 'markdown', 'txt', 'rst', 'adoc', 'pdf', 'doc', 'docx', 'rtf', 'csv',
+]);
+
+const CODE_FILENAMES = new Set([
+  'makefile', 'dockerfile', 'cmakelists.txt', '.gitignore', '.gitattributes', '.editorconfig',
+]);
+
+const DOC_FILENAMES = new Set([
+  'license', 'readme', 'changelog', 'contributing', 'authors', 'notice',
+]);
+
+function injectStyles() {
+  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    .kf-root {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+      color: var(--kira-text, #e8eef7);
+      font-family: var(--kira-font-sans, "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif);
+      font-size: 13px;
+      background: var(--kira-surface, rgba(16, 20, 28, 0.88));
+      overflow: hidden;
+      user-select: none;
+      box-sizing: border-box;
+    }
+
+    .kf-root *, .kf-root *::before, .kf-root *::after {
+      box-sizing: border-box;
+    }
+
+    /* Translucent Left Sidebar */
+    .kf-sidebar {
+      width: 190px;
+      min-width: 164px;
+      max-width: 220px;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 8px 8px;
+      background: var(--kira-sidebar-bg, rgba(22, 28, 40, 0.62));
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border-right: 1px solid var(--kira-border, rgba(255, 255, 255, 0.08));
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .kf-sidebar-heading {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--kira-muted, rgba(203, 213, 225, 0.56));
+      padding: 2px 8px 6px;
+      flex-shrink: 0;
+    }
+
+    .kf-sidebar-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: thin;
+    }
+
+    .kf-sidebar-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      min-width: 0;
+      padding: 6px 8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--kira-text-soft, rgba(232, 238, 247, 0.86));
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      overflow: hidden;
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .kf-sidebar-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kf-sidebar-item:hover {
+      background: rgba(255, 255, 255, 0.07);
+      color: #ffffff;
+    }
+
+    .kf-sidebar-item.is-active {
+      background: var(--kira-accent-soft, rgba(59, 130, 246, 0.24));
+      color: #ffffff;
+      box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.32);
+    }
+
+    .kf-sidebar-icon {
+      width: 16px;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .kf-sidebar-footer {
+      margin-top: auto;
+      padding: 10px 10px 2px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11px;
+      color: var(--kira-muted, rgba(203, 213, 225, 0.52));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Right Main Content Pane */
+    .kf-main {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--kira-content-bg, rgba(13, 17, 24, 0.72));
+    }
+
+    /* Top Navigation & Breadcrumb Bar */
+    .kf-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--kira-border, rgba(255, 255, 255, 0.08));
+      background: rgba(20, 25, 36, 0.55);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      flex-shrink: 0;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    /* Quick-Jump Chips & Containment Strip */
+    .kf-quickbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(16, 21, 31, 0.62);
+      flex-shrink: 0;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .kf-nav-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .kf-icon-btn {
+      width: 28px;
+      height: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--kira-text, #e8eef7);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+    }
+
+    .kf-icon-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    .kf-icon-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .kf-breadcrumbs {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      white-space: nowrap;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      scrollbar-width: none;
+    }
+
+    .kf-breadcrumbs::-webkit-scrollbar {
+      display: none;
+    }
+
+    .kf-crumb {
+      border: 0;
+      background: transparent;
+      color: var(--kira-text-soft, rgba(226, 232, 240, 0.8));
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 3px 6px;
+      border-radius: 5px;
+      cursor: pointer;
+      flex-shrink: 0;
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .kf-crumb.is-parent:hover,
+    .kf-crumb:not(.is-current):hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .kf-crumb:focus-visible {
+      outline: 1px solid rgba(96, 165, 250, 0.65);
+      outline-offset: 1px;
+    }
+
+    .kf-crumb.is-current {
+      color: #ffffff;
+      font-weight: 600;
+      cursor: default;
+    }
+
+    .kf-crumb.is-current:hover {
+      background: transparent;
+      color: #ffffff;
+    }
+
+    .kf-crumb-sep {
+      color: rgba(148, 163, 184, 0.55);
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .kf-quick-chips {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .kf-quick-chips::-webkit-scrollbar {
+      display: none;
+    }
+
+    .kira-files-quick-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--kira-text-soft, rgba(226, 232, 240, 0.8));
+      font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .kira-files-quick-chip:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+    }
+
+    .kira-files-quick-chip.is-active {
+      background: var(--kira-accent-soft, rgba(59, 130, 246, 0.24));
+      border-color: rgba(96, 165, 250, 0.42);
+      color: #ffffff;
+    }
+
+    .kf-containment-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(52, 211, 153, 0.36);
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      line-height: 1;
+      white-space: nowrap;
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kf-containment-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #34d399;
+      flex-shrink: 0;
+    }
+
+    .kf-containment-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .kf-search-wrap {
+      position: relative;
+      width: 148px;
+      min-width: 96px;
+      flex: 0 1 148px;
+    }
+
+    .kf-search-input {
+      width: 100%;
+      height: 28px;
+      padding: 0 10px 0 28px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.05);
+      color: #ffffff;
+      font: inherit;
+      font-size: 12px;
+      outline: none;
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+
+    .kf-search-input::placeholder {
+      color: rgba(148, 163, 184, 0.65);
+    }
+
+    .kf-search-input:focus {
+      border-color: rgba(96, 165, 250, 0.6);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .kf-search-icon {
+      position: absolute;
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: rgba(148, 163, 184, 0.7);
+      pointer-events: none;
+      display: inline-flex;
+    }
+
+    /* Table Area */
+    .kf-table-wrap {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    .kf-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .kf-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      text-align: left;
+      padding: 8px 14px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--kira-muted, rgba(148, 163, 184, 0.85));
+      background: rgba(17, 22, 31, 0.94);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+    }
+
+    .kf-table thead th:hover {
+      color: #ffffff;
+    }
+
+    .kf-col-name {
+      width: 58%;
+    }
+
+    .kf-col-kind {
+      width: 22%;
+    }
+
+    .kf-col-size {
+      width: 20%;
+      text-align: right !important;
+    }
+
+    .kf-row {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      cursor: pointer;
+      transition: background 100ms ease, box-shadow 100ms ease;
+    }
+
+    .kf-row:hover {
+      background: rgba(255, 255, 255, 0.055);
+    }
+
+    .kf-row.is-folder {
+      cursor: pointer;
+    }
+
+    .kf-row.is-selected {
+      background: rgba(59, 130, 246, 0.24);
+      box-shadow: inset 2px 0 0 rgba(96, 165, 250, 0.9);
+    }
+
+    .kf-row.is-selected:hover {
+      background: rgba(59, 130, 246, 0.3);
+    }
+
+    .kf-row td {
+      padding: 6px 12px;
+      vertical-align: middle;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kf-name-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .kf-entry-icon {
+      width: 18px;
+      height: 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .kf-entry-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #f1f5f9;
+      font-weight: 500;
+    }
+
+    .kf-row.is-folder .kf-entry-name {
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .kf-kind-cell {
+      color: rgba(148, 163, 184, 0.85);
+      font-size: 12px;
+    }
+
+    .kf-size-cell {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: rgba(203, 213, 225, 0.82);
+      font-size: 12px;
+    }
+
+    /* Empty / Loading / Error States */
+    .kf-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 48px 20px;
+      color: rgba(148, 163, 184, 0.85);
+      text-align: center;
+    }
+
+    .kf-state-error {
+      color: #fca5a5;
+    }
+
+    .kf-retry-btn {
+      padding: 6px 14px;
+      border-radius: 7px;
+      border: 1px solid rgba(96, 165, 250, 0.4);
+      background: rgba(59, 130, 246, 0.2);
+      color: #ffffff;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .kf-retry-btn:hover {
+      background: rgba(59, 130, 246, 0.34);
+    }
+
+    /* Status & Quick-Look Metadata Footer Bar */
+    .kf-statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 32px;
+      padding: 5px 14px;
+      font-size: 11.5px;
+      color: rgba(148, 163, 184, 0.85);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(18, 23, 33, 0.88);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .kf-status-primary {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+    }
+
+    .kf-status-summary {
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .kf-status-summary.is-compact {
+      flex-shrink: 0;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(148, 163, 184, 0.12);
+      color: rgba(203, 213, 225, 0.9);
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+
+    .kf-status-meta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      flex-shrink: 0;
+      min-width: 0;
+      max-width: 68%;
+      overflow: hidden;
+    }
+
+    .kf-statusbar.has-selection .kf-status-meta {
+      max-width: 68%;
+    }
+
+    .kf-status-path {
+      font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      font-size: 11px;
+      color: rgba(226, 232, 240, 0.88);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .kf-status-path.is-muted {
+      color: rgba(148, 163, 184, 0.72);
+    }
+
+    .kf-kind-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      line-height: 1.45;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(148, 163, 184, 0.14);
+      color: #e2e8f0;
+    }
+
+    .kf-kind-badge[data-tone="c"] {
+      border-color: rgba(56, 189, 248, 0.36);
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+    }
+
+    .kf-kind-badge[data-tone="header"] {
+      border-color: rgba(96, 165, 250, 0.36);
+      background: rgba(96, 165, 250, 0.16);
+      color: #93c5fd;
+    }
+
+    .kf-kind-badge[data-tone="script"] {
+      border-color: rgba(52, 211, 153, 0.36);
+      background: rgba(52, 211, 153, 0.15);
+      color: #6ee7b7;
+    }
+
+    .kf-kind-badge[data-tone="js"] {
+      border-color: rgba(251, 191, 36, 0.36);
+      background: rgba(251, 191, 36, 0.15);
+      color: #fde68a;
+    }
+
+    .kf-kind-badge[data-tone="doc"] {
+      border-color: rgba(167, 139, 250, 0.36);
+      background: rgba(167, 139, 250, 0.16);
+      color: #c4b5fd;
+    }
+
+    .kira-inspect-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      max-width: 220px;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      line-height: 1.45;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 0 1 auto;
+      min-width: 0;
+      border: 1px solid rgba(52, 211, 153, 0.42);
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+    }
+
+    .kira-inspect-badge[data-state="loading"] {
+      border-color: rgba(148, 163, 184, 0.36);
+      background: rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+    }
+
+    .kira-inspect-badge[data-format="PE64"],
+    .kira-inspect-badge[data-format="PE32"] {
+      border-color: rgba(96, 165, 250, 0.44);
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+    }
+
+    .kira-inspect-badge[data-format="ANDROID_APK"] {
+      border-color: rgba(163, 230, 53, 0.42);
+      background: rgba(132, 204, 22, 0.16);
+      color: #bef264;
+    }
+
+    .kira-manifest-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      max-width: 170px;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      line-height: 1.45;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 0 1 auto;
+      min-width: 0;
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      background: rgba(14, 165, 233, 0.14);
+      color: #7dd3fc;
+    }
+
+    .kira-manifest-badge[data-state="verified"] {
+      border-color: rgba(52, 211, 153, 0.38);
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+    }
+
+    .kira-store-audit-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      max-width: 132px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      line-height: 1.45;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 0 1 auto;
+      min-width: 0;
+      border: 1px solid rgba(52, 211, 153, 0.38);
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+    }
+
+    .kira-store-audit-badge[data-state="warn"] {
+      border-color: rgba(251, 191, 36, 0.42);
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+    }
+
+    .kf-status-size {
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(203, 213, 225, 0.9);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function normalizeDirPath(dir) {
+  if (!dir || dir === '.' || dir === '/') return '';
+  return String(dir)
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '')
+    .replace(/\/+$/, '')
+    .replace(/^\.\//, '');
+}
+
+function getParentDir(dir) {
+  const clean = normalizeDirPath(dir);
+  if (!clean) return '';
+  const idx = clean.lastIndexOf('/');
+  return idx === -1 ? '' : clean.slice(0, idx);
+}
+
+function formatSize(bytes, isDir) {
+  if (isDir) return '—';
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value < 0) return '—';
+  if (value < 1024) return `${value} B`;
+  const kb = value / 1024;
+  if (kb < 1024) return `${kb >= 100 ? kb.toFixed(0) : kb.toFixed(1)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb >= 100 ? mb.toFixed(0) : mb.toFixed(2)} MB`;
+  const gb = mb / 1024;
+  return `${gb.toFixed(2)} GB`;
+}
+
+function classifyEntry(name, isDir) {
+  if (isDir) return { category: 'folder', label: 'Folder', badgeTone: 'default' };
+  const lower = String(name || '').toLowerCase();
+  const dotIdx = lower.lastIndexOf('.');
+  const ext = dotIdx > 0 ? lower.slice(dotIdx + 1) : '';
+
+  if (CODE_FILENAMES.has(lower) || CODE_EXTENSIONS.has(ext)) {
+    const labelMap = {
+      c: 'C11 Source',
+      h: 'Header',
+      hh: 'Header',
+      hpp: 'Header',
+      cpp: 'C++ Source',
+      cc: 'C++ Source',
+      cxx: 'C++ Source',
+      js: 'JS Module',
+      mjs: 'JS Module',
+      cjs: 'JS Module',
+      jsx: 'JS Module',
+      ts: 'TypeScript',
+      tsx: 'TypeScript',
+      py: 'Python',
+      sh: 'Shell Script',
+      bash: 'Shell Script',
+      zsh: 'Shell Script',
+      css: 'Stylesheet',
+      html: 'HTML Document',
+      json: 'JSON Data',
+      yml: 'YAML Config',
+      yaml: 'YAML Config',
+    };
+    const toneMap = {
+      c: 'c',
+      cpp: 'c',
+      cc: 'c',
+      cxx: 'c',
+      h: 'header',
+      hh: 'header',
+      hpp: 'header',
+      sh: 'script',
+      bash: 'script',
+      zsh: 'script',
+      js: 'js',
+      mjs: 'js',
+      cjs: 'js',
+      jsx: 'js',
+      ts: 'js',
+      tsx: 'js',
+    };
+    return {
+      category: 'code',
+      label: labelMap[ext] || (lower === 'makefile' ? 'Makefile' : 'Source Code'),
+      badgeTone: toneMap[ext] || 'c',
+    };
+  }
+
+  if (DOC_FILENAMES.has(lower) || DOC_EXTENSIONS.has(ext)) {
+    const labelMap = {
+      md: 'Markdown',
+      markdown: 'Markdown',
+      txt: 'Plain Text',
+      pdf: 'PDF Document',
+      csv: 'CSV Table',
+    };
+    return {
+      category: 'doc',
+      label: labelMap[ext] || 'Document',
+      badgeTone: 'doc',
+    };
+  }
+
+  if (BINARY_EXTENSIONS.has(ext)) {
+    return {
+      category: 'binary',
+      label: `${ext.toUpperCase()} Binary`,
+      badgeTone: 'script',
+    };
+  }
+
+  return {
+    category: 'file',
+    label: ext ? `${ext.toUpperCase()} File` : 'File',
+    badgeTone: 'default',
+  };
+}
+
+function getSvgIcon(type) {
+  switch (type) {
+    case 'workspace':
+      return `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+        <rect x="2.5" y="3.5" width="15" height="10.5" rx="2" stroke="#60a5fa" stroke-width="1.6"/>
+        <path d="M6.5 16.5h7M10 14v2.5" stroke="#60a5fa" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>`;
+    case 'codeFolder':
+    case 'headerFolder':
+    case 'scriptFolder':
+    case 'docFolder':
+    case 'shellFolder':
+    case 'folder':
+      return `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+        <path d="M2.5 5.25C2.5 4.28 3.28 3.5 4.25 3.5H7.7c.46 0 .9.18 1.22.51l.98.99h5.85c.97 0 1.75.78 1.75 1.75v8c0 .97-.78 1.75-1.75 1.75H4.25c-.97 0-1.75-.78-1.75-1.75v-9.5Z" fill="#3b82f6" fill-opacity="0.88"/>
+        <path d="M2.5 7.25h15v7.5c0 .97-.78 1.75-1.75 1.75H4.25c-.97 0-1.75-.78-1.75-1.75v-7.5Z" fill="#60a5fa"/>
+      </svg>`;
+    case 'code':
+      return `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+        <path d="M5 2.5h6.5L15.5 6.5v11H5a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 5 2.5Z" fill="rgba(56, 189, 248, 0.16)" stroke="#38bdf8" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M8 10.2 6.2 12l1.8 1.8M12 10.2l1.8 1.8-1.8 1.8" stroke="#7dd3fc" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    case 'binary':
+      return `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="13" height="13" rx="2.5" fill="rgba(16, 185, 129, 0.16)" stroke="#34d399" stroke-width="1.4"/>
+        <path d="M7.2 8.2v3.6M10 8.2h2.2v3.6H10z" stroke="#6ee7b7" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    case 'doc':
+      return `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+        <path d="M5 2.5h6.5L15.5 6.5v11H5a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 5 2.5Z" fill="rgba(167, 139, 250, 0.16)" stroke="#a78bfa" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M6.8 9.5h6.4M6.8 12.2h6.4M6.8 14.9h4.2" stroke="#c4b5fd" stroke-width="1.35" stroke-linecap="round"/>
+      </svg>`;
+    case 'back':
+      return `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M9.75 3.5 5.25 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    case 'forward':
+      return `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M6.25 3.5 10.75 8l-4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    case 'up':
+      return `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M8 12.5V3.75M4.25 7.5 8 3.75l3.75 3.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    case 'refresh':
+      return `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.35-3.42M13 3.25v2.6h-2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    case 'search':
+      return `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><circle cx="7.25" cy="7.25" r="4.25" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 2.75 2.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+    case 'chevron':
+      return `<svg viewBox="0 0 12 12" width="11" height="11" fill="none" aria-hidden="true"><path d="M4.5 2.75 7.75 6 4.5 9.25" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    default:
+      return `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+        <path d="M5 2.5h6.5L15.5 6.5v11H5a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 5 2.5Z" fill="rgba(148, 163, 184, 0.14)" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M11.5 2.5v4h4" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round"/>
+      </svg>`;
+  }
+}
+
+async function fetchDirectoryEntries(api, dirPath) {
+  const query = encodeURIComponent(dirPath || '');
+  const url = `/api/files?dir=${query}`;
+
+  let payload;
+  if (api && typeof api.files === 'function') {
+    payload = await api.files(dirPath || '');
+  } else if (api && typeof api.fetchJson === 'function') {
+    payload = await api.fetchJson(url);
+  } else if (api && typeof api.get === 'function') {
+    payload = await api.get(url);
+  } else {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const errJson = await response.json();
+        if (errJson && errJson.error) detail = errJson.error;
+      } catch {
+        // Ignore non-JSON error body
+      }
+      throw new Error(detail);
+    }
+    payload = await response.json();
+  }
+
+  if (payload && typeof payload === 'object' && !Array.isArray(payload) && payload.ok === false) {
+    throw new Error(typeof payload.error === 'string' && payload.error ? payload.error : 'Directory listing failed');
+  }
+
+  const rawList = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.entries)
+      ? payload.entries
+      : Array.isArray(payload?.items)
+        ? payload.items
+        : Array.isArray(payload?.files)
+          ? payload.files
+          : [];
+
+  const resolvedDir = normalizeDirPath(
+    typeof payload?.dir === 'string' ? payload.dir : dirPath
+  );
+
+  const entries = rawList
+    .filter((item) => item && typeof item.name === 'string' && item.name.length > 0)
+    .map((item) => {
+      const isDir = Boolean(
+        item.isDir ??
+        item.isDirectory ??
+        (item.type === 'dir' || item.type === 'directory' || item.kind === 'dir')
+      );
+      const entryPath = normalizeDirPath(
+        item.path || (resolvedDir ? `${resolvedDir}/${item.name}` : item.name)
+      );
+      const size = isDir ? 0 : Number(item.size ?? 0);
+      const meta = classifyEntry(item.name, isDir);
+      return {
+        name: item.name,
+        path: entryPath,
+        isDir,
+        size: Number.isFinite(size) ? size : 0,
+        category: meta.category,
+        kindLabel: meta.label,
+        badgeTone: meta.badgeTone,
+      };
+    });
+
+  return { dir: resolvedDir, entries };
+}
+
+function shouldInspectBinary(entry) {
+  if (!entry || entry.isDir || !entry.path) return false;
+  const normalizedPath = normalizeDirPath(entry.path);
+  if (normalizedPath.startsWith('build/')) return true;
+
+  const lower = String(entry.name || '').toLowerCase();
+  const dotIdx = lower.lastIndexOf('.');
+  if (dotIdx > 0) {
+    const ext = lower.slice(dotIdx + 1);
+    return BINARY_EXTENSIONS.has(ext);
+  }
+  if (!lower || lower.startsWith('.')) return false;
+  if (CODE_FILENAMES.has(lower) || DOC_FILENAMES.has(lower)) return false;
+  return true;
+}
+
+function formatHexAddress(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return `0x${num.toString(16)}`;
+}
+
+function formatInspectBadge(info) {
+  if (!info || typeof info.format !== 'string' || !info.format) return null;
+  const format = info.format.toUpperCase();
+  const parts = [format];
+  const details = [`Format: ${format}`];
+
+  if (info.e_entry !== undefined && info.e_entry !== null) {
+    const entryHex = formatHexAddress(info.e_entry);
+    if (entryHex) {
+      parts.push(`e_entry ${entryHex}`);
+      details.push(`e_entry: ${entryHex}`);
+    }
+  }
+  if (info.e_phnum !== undefined && info.e_phnum !== null && Number.isFinite(Number(info.e_phnum))) {
+    const phnum = Number(info.e_phnum);
+    parts.push(`e_phnum ${phnum}`);
+    details.push(`e_phnum: ${phnum}`);
+  }
+  if (info.e_shnum !== undefined && info.e_shnum !== null && Number.isFinite(Number(info.e_shnum))) {
+    details.push(`e_shnum: ${Number(info.e_shnum)}`);
+  }
+  if (info.e_machine !== undefined && info.e_machine !== null && Number.isFinite(Number(info.e_machine))) {
+    details.push(`e_machine: 0x${Number(info.e_machine).toString(16)}`);
+  }
+  if (
+    (format === 'PE64' || format === 'PE32') &&
+    info.number_of_sections !== undefined &&
+    Number.isFinite(Number(info.number_of_sections))
+  ) {
+    const sections = Number(info.number_of_sections);
+    parts.push(`${sections} sec`);
+    details.push(`sections: ${sections}`);
+  }
+  if (info.machine !== undefined && info.machine !== null && Number.isFinite(Number(info.machine))) {
+    const machHex = `0x${Number(info.machine).toString(16).padStart(4, '0')}`;
+    if (format === 'PE64' || format === 'PE32') {
+      parts.push(`mach ${machHex}`);
+    }
+    details.push(`machine: ${machHex}`);
+  }
+  if (info.size_bytes !== undefined && Number.isFinite(Number(info.size_bytes))) {
+    details.push(`size: ${formatSize(info.size_bytes, false)}`);
+  }
+
+  return {
+    format,
+    label: parts.join(' • '),
+    tooltip: details.join(' | '),
+  };
+}
+
+async function fetchBinaryInspection(api, relPath) {
+  if (!relPath) return null;
+  try {
+    let payload = null;
+    if (api && typeof api.inspect === 'function') {
+      payload = await api.inspect?.(relPath);
+    } else {
+      const url = `/api/inspect?path=${encodeURIComponent(relPath)}`;
+      if (api && typeof api.fetchJson === 'function') {
+        payload = await api.fetchJson(url);
+      } else if (api && typeof api.get === 'function') {
+        payload = await api.get(url);
+      } else if (typeof fetch === 'function') {
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) return null;
+        payload = await response.json();
+      }
+    }
+    if (!payload || payload.ok === false || typeof payload.format !== 'string' || !payload.format) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function extractManifestInfo(payload) {
+  if (!payload || typeof payload !== 'object' || payload.ok === false) return null;
+
+  let rawCount = null;
+  if (Array.isArray(payload)) {
+    rawCount = payload.length;
+  } else if (payload.count !== undefined && payload.count !== null && Number.isFinite(Number(payload.count))) {
+    rawCount = Number(payload.count);
+  } else if (Array.isArray(payload.packages)) {
+    rawCount = payload.packages.length;
+  }
+
+  if (rawCount === null || !Number.isFinite(rawCount) || rawCount < 0) return null;
+
+  const count = Math.floor(rawCount);
+  const details = [`Ed25519 Signed Package Manifest: ${count} pkgs`];
+  if (typeof payload.version === 'string' && payload.version) {
+    details.push(`version: ${payload.version}`);
+  }
+  if (payload.storeExists === false) {
+    details.push('store: not initialized');
+  } else if (payload.storeExists === true) {
+    details.push('store: active');
+  }
+
+  return {
+    count,
+    label: `Ed25519 Manifest: ${count} pkgs`,
+    tooltip: details.join(' | '),
+    state: count > 0 ? 'verified' : 'empty',
+  };
+}
+
+function getInitialPkgManifest() {
+  if (typeof window === 'undefined' || !window.__KIRA_INITIAL_DATA) return null;
+  return window.__KIRA_INITIAL_DATA.pkgManifest ?? null;
+}
+
+async function fetchPkgManifest(api) {
+  const fallback = getInitialPkgManifest();
+  try {
+    let payload = null;
+    if (api && typeof api.pkgManifest === 'function') {
+      payload = await api.pkgManifest?.();
+    } else if (fallback) {
+      payload = fallback;
+    } else if (api && typeof api.fetchJson === 'function') {
+      payload = await api.fetchJson('/api/pkg-manifest');
+    } else if (api && typeof api.get === 'function') {
+      payload = await api.get('/api/pkg-manifest');
+    } else if (typeof fetch === 'function') {
+      const response = await fetch('/api/pkg-manifest', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      if (response.ok) {
+        payload = await response.json();
+      }
+    }
+    return extractManifestInfo(payload) || extractManifestInfo(fallback);
+  } catch {
+    return extractManifestInfo(fallback);
+  }
+}
+
+function extractStoreAuditInfo(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  if (typeof payload.ok !== 'boolean') return null;
+
+  const isOk = payload.ok === true;
+  const rawMode =
+    typeof payload.store_mode === 'string'
+      ? payload.store_mode.trim()
+      : typeof payload.storeMode === 'string'
+        ? payload.storeMode.trim()
+        : '';
+  const mode = rawMode && rawMode !== '0000' ? rawMode : '';
+
+  const label = isOk
+    ? (mode ? `Store OK · ${mode}` : 'Store OK')
+    : 'Store WARN';
+
+  const details = [`Package Store Audit: ${isOk ? 'OK' : 'WARN'}`];
+  if (rawMode) {
+    details.push(`mode: ${rawMode}`);
+  }
+  if (payload.checked !== undefined && Number.isFinite(Number(payload.checked))) {
+    details.push(`checked: ${Number(payload.checked)}`);
+  }
+  if (payload.passed !== undefined && Number.isFinite(Number(payload.passed))) {
+    details.push(`passed: ${Number(payload.passed)}`);
+  }
+  if (payload.failed !== undefined && Number.isFinite(Number(payload.failed))) {
+    details.push(`failed: ${Number(payload.failed)}`);
+  }
+  if (Array.isArray(payload.issues) && payload.issues.length > 0) {
+    details.push(`issues: ${payload.issues.slice(0, 2).join('; ')}`);
+  } else if (!isOk && typeof payload.error === 'string' && payload.error) {
+    details.push(`error: ${payload.error}`);
+  }
+  if (typeof payload.version === 'string' && payload.version) {
+    details.push(`version: ${payload.version}`);
+  }
+
+  return {
+    ok: isOk,
+    mode: rawMode || null,
+    label,
+    tooltip: details.join(' | '),
+    state: isOk ? 'ok' : 'warn',
+  };
+}
+
+function getInitialPkgAudit() {
+  if (typeof window === 'undefined' || !window.__KIRA_INITIAL_DATA) return null;
+  return window.__KIRA_INITIAL_DATA.pkgAudit ?? null;
+}
+
+async function fetchPkgAudit(api) {
+  const fallback = getInitialPkgAudit();
+  try {
+    let payload = null;
+    if (api && typeof api.pkgAudit === 'function') {
+      payload = await api.pkgAudit?.();
+    } else if (fallback) {
+      payload = fallback;
+    } else if (api && typeof api.fetchJson === 'function') {
+      payload = await api.fetchJson('/api/pkg-audit');
+    } else if (api && typeof api.get === 'function') {
+      payload = await api.get('/api/pkg-audit');
+    } else if (typeof fetch === 'function') {
+      const response = await fetch('/api/pkg-audit', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+      if (!payload && !response.ok) {
+        payload = { ok: false, error: `HTTP ${response.status}` };
+      }
+    }
+    return extractStoreAuditInfo(payload) || extractStoreAuditInfo(fallback);
+  } catch (err) {
+    const fallbackInfo = extractStoreAuditInfo(fallback);
+    if (fallbackInfo) return fallbackInfo;
+    return extractStoreAuditInfo({
+      ok: false,
+      error: err instanceof Error ? err.message : String(err || 'Audit unavailable'),
+    });
+  }
+}
+
+export function createFilesApp(apiOrContainer = {}, ctx = null) {
+  injectStyles();
+
+  const isMountContainer =
+    typeof Element !== 'undefined' && apiOrContainer instanceof Element;
+  const mountTarget = isMountContainer ? apiOrContainer : null;
+  const api = isMountContainer ? (ctx?.api || {}) : (apiOrContainer || {});
+
+  const state = {
+    currentDir: '',
+    entries: [],
+    filterQuery: '',
+    sortBy: 'name',
+    sortAsc: true,
+    selectedPath: null,
+    history: [''],
+    historyIndex: 0,
+    loading: false,
+    error: null,
+    requestSeq: 0,
+    inspectSeq: 0,
+    inspectLoading: false,
+    inspectResult: null,
+    inspectCache: new Map(),
+    pkgManifest: extractManifestInfo(getInitialPkgManifest()),
+    manifestSeq: 0,
+    pkgAudit: extractStoreAuditInfo(getInitialPkgAudit()),
+    auditSeq: 0,
+  };
+
+  const root = document.createElement('div');
+  root.className = 'kf-root';
+  root.setAttribute('data-app', 'kira-files');
+
+  // Left Translucent Sidebar
+  const sidebar = document.createElement('aside');
+  sidebar.className = 'kf-sidebar';
+  sidebar.setAttribute('aria-label', 'Workspace Locations');
+
+  const sidebarHeading = document.createElement('div');
+  sidebarHeading.className = 'kf-sidebar-heading';
+  sidebarHeading.textContent = 'Locations';
+
+  const sidebarList = document.createElement('ul');
+  sidebarList.className = 'kf-sidebar-list';
+
+  const sidebarButtons = new Map();
+  for (const loc of SIDEBAR_LOCATIONS) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'kf-sidebar-item';
+    btn.dataset.path = loc.path;
+    btn.title = loc.path ? `/${loc.path}` : 'Workspace Root';
+    btn.innerHTML = `<span class="kf-sidebar-icon">${getSvgIcon(loc.icon)}</span><span class="kf-sidebar-label">${loc.label}</span>`;
+    btn.addEventListener('click', () => navigateTo(loc.path, true));
+    li.appendChild(btn);
+    sidebarList.appendChild(li);
+    sidebarButtons.set(loc.path, btn);
+  }
+
+  const sidebarFooter = document.createElement('div');
+  sidebarFooter.className = 'kf-sidebar-footer';
+  sidebarFooter.innerHTML = '<span>KiraFiles</span><span>v0.1.0-alpha</span>';
+
+  sidebar.append(sidebarHeading, sidebarList, sidebarFooter);
+
+  // Right Main Pane
+  const main = document.createElement('section');
+  main.className = 'kf-main';
+
+  // Toolbar with Nav + Breadcrumbs + Filter
+  const toolbar = document.createElement('header');
+  toolbar.className = 'kf-toolbar';
+
+  const navGroup = document.createElement('div');
+  navGroup.className = 'kf-nav-group';
+
+  const backBtn = document.createElement('button');
+  backBtn.type = 'button';
+  backBtn.className = 'kf-icon-btn';
+  backBtn.title = 'Back';
+  backBtn.setAttribute('aria-label', 'Back');
+  backBtn.innerHTML = getSvgIcon('back');
+  backBtn.addEventListener('click', () => {
+    if (state.historyIndex > 0) {
+      state.historyIndex -= 1;
+      loadDirectory(state.history[state.historyIndex]);
+    }
+  });
+
+  const forwardBtn = document.createElement('button');
+  forwardBtn.type = 'button';
+  forwardBtn.className = 'kf-icon-btn';
+  forwardBtn.title = 'Forward';
+  forwardBtn.setAttribute('aria-label', 'Forward');
+  forwardBtn.innerHTML = getSvgIcon('forward');
+  forwardBtn.addEventListener('click', () => {
+    if (state.historyIndex < state.history.length - 1) {
+      state.historyIndex += 1;
+      loadDirectory(state.history[state.historyIndex]);
+    }
+  });
+
+  const upBtn = document.createElement('button');
+  upBtn.type = 'button';
+  upBtn.className = 'kf-icon-btn';
+  upBtn.title = 'Parent Folder';
+  upBtn.setAttribute('aria-label', 'Parent Folder');
+  upBtn.innerHTML = getSvgIcon('up');
+  upBtn.addEventListener('click', () => {
+    if (state.currentDir) {
+      navigateTo(getParentDir(state.currentDir), true);
+    }
+  });
+
+  const refreshBtn = document.createElement('button');
+  refreshBtn.type = 'button';
+  refreshBtn.className = 'kf-icon-btn';
+  refreshBtn.title = 'Refresh';
+  refreshBtn.setAttribute('aria-label', 'Refresh');
+  refreshBtn.innerHTML = getSvgIcon('refresh');
+  refreshBtn.addEventListener('click', () => {
+    loadDirectory(state.currentDir);
+    loadPkgManifest();
+    loadPkgAudit();
+  });
+
+  navGroup.append(backBtn, forwardBtn, upBtn, refreshBtn);
+
+  const breadcrumbs = document.createElement('nav');
+  breadcrumbs.className = 'kf-breadcrumbs';
+  breadcrumbs.setAttribute('aria-label', 'Breadcrumb');
+
+  const quickChipsGroup = document.createElement('div');
+  quickChipsGroup.className = 'kf-quick-chips';
+  quickChipsGroup.setAttribute('role', 'group');
+  quickChipsGroup.setAttribute('aria-label', 'Quick folder navigation');
+
+  const quickChipButtons = new Map();
+  for (const chip of QUICK_JUMP_CHIPS) {
+    const chipBtn = document.createElement('button');
+    chipBtn.type = 'button';
+    chipBtn.className = 'kira-files-quick-chip';
+    chipBtn.dataset.path = chip.path;
+    chipBtn.textContent = chip.label;
+    chipBtn.title = `Jump to /${chip.path}`;
+    chipBtn.setAttribute('aria-pressed', 'false');
+    chipBtn.addEventListener('click', () => navigateTo(chip.path, true));
+    quickChipsGroup.appendChild(chipBtn);
+    quickChipButtons.set(chip.path, chipBtn);
+  }
+
+  const searchWrap = document.createElement('div');
+  searchWrap.className = 'kf-search-wrap';
+  searchWrap.innerHTML = `<span class="kf-search-icon">${getSvgIcon('search')}</span>`;
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.className = 'kf-search-input';
+  searchInput.placeholder = 'Filter folder...';
+  searchInput.setAttribute('aria-label', 'Filter current directory');
+  searchInput.addEventListener('input', () => {
+    state.filterQuery = searchInput.value.trim().toLowerCase();
+    renderTable();
+  });
+  searchWrap.appendChild(searchInput);
+
+  const containmentBadge = document.createElement('span');
+  containmentBadge.className = 'kf-containment-badge';
+  containmentBadge.setAttribute('data-security', 'realpath-containment');
+  containmentBadge.title = 'Path traversal blocked via canonical realpath() workspace containment';
+  containmentBadge.innerHTML =
+    '<span class="kf-containment-dot" aria-hidden="true"></span><span class="kf-containment-text">realpath() Containment</span>';
+
+  toolbar.append(navGroup, breadcrumbs, searchWrap);
+
+  const quickBar = document.createElement('div');
+  quickBar.className = 'kf-quickbar';
+  quickBar.setAttribute('aria-label', 'Quick Jump Locations');
+  quickBar.append(quickChipsGroup, containmentBadge);
+
+  // Directory Table Container
+  const tableWrap = document.createElement('div');
+  tableWrap.className = 'kf-table-wrap';
+
+  const table = document.createElement('table');
+  table.className = 'kf-table';
+
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+
+  const columns = [
+    { key: 'name', label: 'Name', cls: 'kf-col-name' },
+    { key: 'kind', label: 'Kind', cls: 'kf-col-kind' },
+    { key: 'size', label: 'Size', cls: 'kf-col-size' },
+  ];
+
+  const thMap = new Map();
+  for (const col of columns) {
+    const th = document.createElement('th');
+    th.className = col.cls;
+    th.textContent = col.label;
+    th.addEventListener('click', () => {
+      if (state.sortBy === col.key) {
+        state.sortAsc = !state.sortAsc;
+      } else {
+        state.sortBy = col.key;
+        state.sortAsc = true;
+      }
+      renderTable();
+    });
+    headRow.appendChild(th);
+    thMap.set(col.key, th);
+  }
+  thead.appendChild(headRow);
+
+  const tbody = document.createElement('tbody');
+  table.append(thead, tbody);
+
+  const stateOverlay = document.createElement('div');
+  stateOverlay.className = 'kf-state';
+  stateOverlay.hidden = true;
+
+  tableWrap.append(table, stateOverlay);
+
+  // Status & Quick-Look Metadata Footer Bar
+  const statusBar = document.createElement('footer');
+  statusBar.className = 'kf-statusbar';
+  statusBar.setAttribute('aria-live', 'polite');
+
+  const statusPrimary = document.createElement('div');
+  statusPrimary.className = 'kf-status-primary';
+
+  const statusCount = document.createElement('span');
+  statusCount.className = 'kf-status-summary';
+
+  const statusSelectedPath = document.createElement('span');
+  statusSelectedPath.className = 'kf-status-path';
+  statusSelectedPath.hidden = true;
+
+  statusPrimary.append(statusCount, statusSelectedPath);
+
+  const statusMeta = document.createElement('div');
+  statusMeta.className = 'kf-status-meta';
+
+  const statusInspectBadge = document.createElement('span');
+  statusInspectBadge.className = 'kira-inspect-badge';
+  statusInspectBadge.hidden = true;
+
+  const statusKindBadge = document.createElement('span');
+  statusKindBadge.className = 'kf-kind-badge';
+  statusKindBadge.hidden = true;
+
+  const statusSelectedSize = document.createElement('span');
+  statusSelectedSize.className = 'kf-status-size';
+  statusSelectedSize.hidden = true;
+
+  const statusManifestBadge = document.createElement('span');
+  statusManifestBadge.className = 'kira-manifest-badge';
+  statusManifestBadge.hidden = true;
+
+  const statusStoreAuditBadge = document.createElement('span');
+  statusStoreAuditBadge.className = 'kira-store-audit-badge';
+  statusStoreAuditBadge.hidden = true;
+
+  const statusPath = document.createElement('span');
+  statusPath.className = 'kf-status-path is-muted';
+
+  statusMeta.append(
+    statusInspectBadge,
+    statusKindBadge,
+    statusSelectedSize,
+    statusManifestBadge,
+    statusStoreAuditBadge,
+    statusPath
+  );
+  statusBar.append(statusPrimary, statusMeta);
+
+  main.append(toolbar, quickBar, tableWrap, statusBar);
+  root.append(sidebar, main);
+
+  function updateSidebarSelection() {
+    const cur = state.currentDir;
+    let bestSidebarMatch = null;
+    for (const locPath of sidebarButtons.keys()) {
+      const matches =
+        locPath === ''
+          ? cur === ''
+          : cur === locPath || cur.startsWith(`${locPath}/`);
+      if (matches && (bestSidebarMatch === null || locPath.length > bestSidebarMatch.length)) {
+        bestSidebarMatch = locPath;
+      }
+    }
+    for (const [locPath, btn] of sidebarButtons.entries()) {
+      btn.classList.toggle('is-active', locPath === bestSidebarMatch);
+    }
+    let bestChipMatch = null;
+    for (const chipPath of quickChipButtons.keys()) {
+      const matches = cur === chipPath || cur.startsWith(`${chipPath}/`);
+      if (matches && (bestChipMatch === null || chipPath.length > bestChipMatch.length)) {
+        bestChipMatch = chipPath;
+      }
+    }
+    for (const [chipPath, btn] of quickChipButtons.entries()) {
+      const isActive = chipPath === bestChipMatch;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    }
+  }
+
+  function updateNavButtons() {
+    backBtn.disabled = state.historyIndex <= 0;
+    forwardBtn.disabled = state.historyIndex >= state.history.length - 1;
+    upBtn.disabled = !state.currentDir;
+  }
+
+  function renderBreadcrumbs() {
+    breadcrumbs.innerHTML = '';
+
+    const segments = state.currentDir
+      ? state.currentDir.split('/').filter(Boolean)
+      : [];
+
+    const appendCrumb = (label, targetPath, isCurrent, depth) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `kf-crumb${isCurrent ? ' is-current' : ' is-parent'}`;
+      btn.textContent = label;
+      btn.dataset.path = targetPath;
+      btn.dataset.depth = String(depth);
+      if (isCurrent) {
+        btn.setAttribute('aria-current', 'location');
+        btn.title = targetPath ? `/${targetPath}` : 'Workspace Root';
+      } else {
+        btn.title = targetPath ? `Go to /${targetPath}` : 'Go to Workspace Root';
+        btn.addEventListener('click', () => {
+          if (targetPath !== state.currentDir) {
+            navigateTo(targetPath, true);
+          }
+        });
+      }
+      breadcrumbs.appendChild(btn);
+    };
+
+    appendCrumb('Root', '', segments.length === 0, 0);
+
+    let accum = '';
+    segments.forEach((seg, idx) => {
+      accum = accum ? `${accum}/${seg}` : seg;
+      const targetPath = accum;
+
+      const sep = document.createElement('span');
+      sep.className = 'kf-crumb-sep';
+      sep.setAttribute('aria-hidden', 'true');
+      sep.innerHTML = getSvgIcon('chevron');
+      breadcrumbs.appendChild(sep);
+
+      appendCrumb(seg, targetPath, idx === segments.length - 1, idx + 1);
+    });
+
+    breadcrumbs.scrollLeft = breadcrumbs.scrollWidth;
+  }
+
+  function getVisibleEntries() {
+    const q = state.filterQuery;
+    const filtered = q
+      ? state.entries.filter((e) => e.name.toLowerCase().includes(q))
+      : [...state.entries];
+
+    const dirSign = state.sortAsc ? 1 : -1;
+    filtered.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      if (state.sortBy === 'size') {
+        if (a.size !== b.size) return (a.size - b.size) * dirSign;
+      } else if (state.sortBy === 'kind') {
+        const cmp = a.kindLabel.localeCompare(b.kindLabel, undefined, { sensitivity: 'base' });
+        if (cmp !== 0) return cmp * dirSign;
+      }
+      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) * dirSign;
+    });
+
+    return filtered;
+  }
+
+  function updateSortHeaders() {
+    for (const col of columns) {
+      const th = thMap.get(col.key);
+      if (!th) continue;
+      const indicator = state.sortBy === col.key ? (state.sortAsc ? ' ▲' : ' ▼') : '';
+      th.textContent = `${col.label}${indicator}`;
+    }
+  }
+
+  function renderManifestBadge() {
+    const info = state.pkgManifest;
+    if (info) {
+      statusManifestBadge.hidden = false;
+      statusManifestBadge.textContent = info.label;
+      statusManifestBadge.title = info.tooltip;
+      statusManifestBadge.dataset.count = String(info.count);
+      statusManifestBadge.dataset.state = info.state;
+    } else {
+      statusManifestBadge.hidden = true;
+      statusManifestBadge.textContent = '';
+      statusManifestBadge.removeAttribute('data-count');
+      statusManifestBadge.removeAttribute('data-state');
+    }
+  }
+
+  function renderStoreAuditBadge() {
+    const info = state.pkgAudit;
+    if (info) {
+      statusStoreAuditBadge.hidden = false;
+      statusStoreAuditBadge.textContent = info.label;
+      statusStoreAuditBadge.title = info.tooltip;
+      statusStoreAuditBadge.dataset.state = info.state;
+      if (info.mode) {
+        statusStoreAuditBadge.dataset.mode = info.mode;
+      } else {
+        statusStoreAuditBadge.removeAttribute('data-mode');
+      }
+    } else {
+      statusStoreAuditBadge.hidden = true;
+      statusStoreAuditBadge.textContent = '';
+      statusStoreAuditBadge.removeAttribute('data-state');
+      statusStoreAuditBadge.removeAttribute('data-mode');
+    }
+  }
+
+  function buildItemCountSummary(visible = []) {
+    const visibleCount = visible.length;
+    const totalCount = state.entries.length;
+    const isFiltered = Boolean(state.filterQuery);
+    const folderCount = visible.filter((e) => e.isDir).length;
+    const fileCount = visibleCount - folderCount;
+    const totalBytes = visible.reduce((sum, e) => sum + (e.isDir ? 0 : e.size), 0);
+
+    const compactLabel = isFiltered
+      ? `${visibleCount}/${totalCount} items`
+      : `${visibleCount} item${visibleCount === 1 ? '' : 's'}`;
+
+    const breakdown = [];
+    if (folderCount > 0) breakdown.push(`${folderCount} dir${folderCount === 1 ? '' : 's'}`);
+    if (fileCount > 0) breakdown.push(`${fileCount} file${fileCount === 1 ? '' : 's'}`);
+
+    const head = isFiltered
+      ? `${visibleCount} of ${totalCount} items`
+      : `${visibleCount} item${visibleCount === 1 ? '' : 's'}`;
+
+    const segments = [head];
+    if (breakdown.length > 0) segments.push(breakdown.join(', '));
+    if (fileCount > 0) segments.push(formatSize(totalBytes, false));
+
+    const tooltipParts = [
+      `${folderCount} folder${folderCount === 1 ? '' : 's'}`,
+      `${fileCount} file${fileCount === 1 ? '' : 's'}`,
+    ];
+    if (fileCount > 0) tooltipParts.push(formatSize(totalBytes, false));
+    if (isFiltered) tooltipParts.push(`filtered from ${totalCount}`);
+
+    return {
+      visibleCount,
+      totalCount,
+      compactLabel,
+      fullLabel: segments.join(' • '),
+      tooltip: tooltipParts.join(' · '),
+    };
+  }
+
+  function updateStatusBar(visible = []) {
+    const dirLabel = state.currentDir ? `/${state.currentDir}` : '/';
+    renderManifestBadge();
+    renderStoreAuditBadge();
+
+    if (state.loading) {
+      statusBar.classList.remove('has-selection');
+      statusCount.classList.remove('is-compact');
+      statusCount.hidden = false;
+      statusCount.textContent = 'Loading...';
+      statusCount.title = '';
+      statusSelectedPath.hidden = true;
+      statusInspectBadge.hidden = true;
+      statusKindBadge.hidden = true;
+      statusSelectedSize.hidden = true;
+      statusPath.hidden = false;
+      statusPath.textContent = dirLabel;
+      statusPath.title = dirLabel;
+      return;
+    }
+
+    if (state.error) {
+      statusBar.classList.remove('has-selection');
+      statusCount.classList.remove('is-compact');
+      statusCount.hidden = false;
+      statusCount.textContent = 'Error';
+      statusCount.title = '';
+      statusSelectedPath.hidden = true;
+      statusInspectBadge.hidden = true;
+      statusKindBadge.hidden = true;
+      statusSelectedSize.hidden = true;
+      statusPath.hidden = false;
+      statusPath.textContent = dirLabel;
+      statusPath.title = dirLabel;
+      return;
+    }
+
+    const itemSummary = buildItemCountSummary(visible);
+    statusCount.dataset.role = 'item-count';
+    statusCount.dataset.count = String(itemSummary.visibleCount);
+    statusCount.dataset.total = String(itemSummary.totalCount);
+
+    const selectedEntry = state.selectedPath
+      ? visible.find((e) => e.path === state.selectedPath) || null
+      : null;
+
+    if (selectedEntry) {
+      statusBar.classList.add('has-selection');
+      statusCount.hidden = false;
+      statusCount.classList.add('is-compact');
+      statusCount.textContent = itemSummary.compactLabel;
+      statusCount.title = itemSummary.tooltip;
+      statusPath.hidden = true;
+
+      statusSelectedPath.hidden = false;
+      statusSelectedPath.textContent = selectedEntry.path;
+      statusSelectedPath.title = selectedEntry.path;
+
+      const inspectBadge = formatInspectBadge(state.inspectResult);
+      if (inspectBadge) {
+        statusInspectBadge.hidden = false;
+        statusInspectBadge.textContent = inspectBadge.label;
+        statusInspectBadge.title = inspectBadge.tooltip;
+        statusInspectBadge.dataset.format = inspectBadge.format;
+        statusInspectBadge.dataset.state = 'ready';
+      } else if (state.inspectLoading) {
+        statusInspectBadge.hidden = false;
+        statusInspectBadge.textContent = 'Inspecting…';
+        statusInspectBadge.title = `Inspecting binary headers via /api/inspect (${selectedEntry.path})`;
+        statusInspectBadge.removeAttribute('data-format');
+        statusInspectBadge.dataset.state = 'loading';
+      } else {
+        statusInspectBadge.hidden = true;
+        statusInspectBadge.textContent = '';
+        statusInspectBadge.removeAttribute('data-format');
+        statusInspectBadge.removeAttribute('data-state');
+      }
+
+      statusKindBadge.hidden = false;
+      statusKindBadge.textContent = selectedEntry.kindLabel;
+      statusKindBadge.dataset.tone = selectedEntry.badgeTone || 'default';
+
+      statusSelectedSize.hidden = false;
+      statusSelectedSize.textContent = formatSize(selectedEntry.size, selectedEntry.isDir);
+      return;
+    }
+
+    statusBar.classList.remove('has-selection');
+    statusCount.classList.remove('is-compact');
+    statusSelectedPath.hidden = true;
+    statusInspectBadge.hidden = true;
+    statusKindBadge.hidden = true;
+    statusSelectedSize.hidden = true;
+
+    statusCount.hidden = false;
+    statusCount.textContent = itemSummary.fullLabel;
+    statusCount.title = itemSummary.tooltip;
+    statusPath.hidden = false;
+    statusPath.textContent = dirLabel;
+    statusPath.title = dirLabel;
+  }
+
+  function renderTable() {
+    updateSortHeaders();
+    tbody.innerHTML = '';
+
+    if (state.loading) {
+      table.hidden = true;
+      stateOverlay.hidden = false;
+      stateOverlay.className = 'kf-state';
+      stateOverlay.textContent = `Loading /${state.currentDir || ''}...`;
+      updateStatusBar();
+      return;
+    }
+
+    if (state.error) {
+      table.hidden = true;
+      stateOverlay.hidden = false;
+      stateOverlay.className = 'kf-state kf-state-error';
+      stateOverlay.innerHTML = '';
+      const msg = document.createElement('div');
+      msg.textContent = `Unable to load directory: ${state.error}`;
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'kf-retry-btn';
+      retry.textContent = 'Retry';
+      retry.addEventListener('click', () => loadDirectory(state.currentDir));
+      stateOverlay.append(msg, retry);
+      updateStatusBar();
+      return;
+    }
+
+    const visible = getVisibleEntries();
+
+    if (visible.length === 0) {
+      table.hidden = true;
+      stateOverlay.hidden = false;
+      stateOverlay.className = 'kf-state';
+      stateOverlay.textContent = state.filterQuery
+        ? `No items matching "${state.filterQuery}"`
+        : 'This folder is empty.';
+    } else {
+      table.hidden = false;
+      stateOverlay.hidden = true;
+
+      const frag = document.createDocumentFragment();
+      for (const entry of visible) {
+        const tr = document.createElement('tr');
+        const isSelected = state.selectedPath === entry.path;
+        tr.className = `kf-row${entry.isDir ? ' is-folder' : ''}${
+          isSelected ? ' is-selected' : ''
+        }`;
+        tr.dataset.path = entry.path;
+        tr.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+
+        const nameTd = document.createElement('td');
+        const nameWrap = document.createElement('div');
+        nameWrap.className = 'kf-name-cell';
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'kf-entry-icon';
+        iconSpan.innerHTML = getSvgIcon(entry.category);
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'kf-entry-name';
+        labelSpan.textContent = entry.isDir ? `${entry.name}/` : entry.name;
+        labelSpan.title = entry.path;
+        nameWrap.append(iconSpan, labelSpan);
+        nameTd.appendChild(nameWrap);
+
+        const kindTd = document.createElement('td');
+        kindTd.className = 'kf-kind-cell';
+        kindTd.textContent = entry.kindLabel;
+
+        const sizeTd = document.createElement('td');
+        sizeTd.className = 'kf-size-cell';
+        sizeTd.textContent = formatSize(entry.size, entry.isDir);
+
+        tr.append(nameTd, kindTd, sizeTd);
+
+        tr.addEventListener('click', () => {
+          if (entry.isDir) {
+            navigateTo(entry.path, true);
+          } else {
+            state.selectedPath = entry.path;
+            inspectSelectedEntry(entry);
+            renderTable();
+            if (api && typeof api.onSelectFile === 'function') {
+              api.onSelectFile(entry);
+            }
+          }
+        });
+
+        tr.addEventListener('dblclick', () => {
+          if (entry.isDir) {
+            navigateTo(entry.path, true);
+          } else if (api && typeof api.openFile === 'function') {
+            api.openFile(entry.path, entry);
+          }
+        });
+
+        frag.appendChild(tr);
+      }
+      tbody.appendChild(frag);
+    }
+
+    updateStatusBar(visible);
+  }
+
+  async function inspectSelectedEntry(entry) {
+    const seq = ++state.inspectSeq;
+    if (!shouldInspectBinary(entry)) {
+      state.inspectLoading = false;
+      state.inspectResult = null;
+      return;
+    }
+
+    const relPath = normalizeDirPath(entry.path);
+    if (state.inspectCache.has(relPath)) {
+      state.inspectLoading = false;
+      state.inspectResult = state.inspectCache.get(relPath);
+      return;
+    }
+
+    state.inspectLoading = true;
+    state.inspectResult = null;
+    updateStatusBar(getVisibleEntries());
+
+    const result = await fetchBinaryInspection(api, relPath);
+    if (result) {
+      state.inspectCache.set(relPath, result);
+    }
+    if (seq !== state.inspectSeq || state.selectedPath !== entry.path) return;
+
+    state.inspectLoading = false;
+    state.inspectResult = result;
+    updateStatusBar(getVisibleEntries());
+  }
+
+  async function loadDirectory(dirPath) {
+    const normalized = normalizeDirPath(dirPath);
+    const reqId = ++state.requestSeq;
+    state.currentDir = normalized;
+    state.selectedPath = null;
+    state.inspectSeq += 1;
+    state.inspectLoading = false;
+    state.inspectResult = null;
+    state.inspectCache.clear();
+    state.loading = true;
+    state.error = null;
+
+    updateSidebarSelection();
+    updateNavButtons();
+    renderBreadcrumbs();
+    renderTable();
+
+    try {
+      const result = await fetchDirectoryEntries(api, normalized);
+      if (reqId !== state.requestSeq) return;
+      state.currentDir = result.dir;
+      state.entries = result.entries;
+      state.loading = false;
+      state.error = null;
+      updateSidebarSelection();
+      updateNavButtons();
+      renderBreadcrumbs();
+      renderTable();
+    } catch (err) {
+      if (reqId !== state.requestSeq) return;
+      state.loading = false;
+      state.error = err instanceof Error ? err.message : String(err);
+      renderTable();
+    }
+  }
+
+  function navigateTo(dirPath, pushHistory = true) {
+    const normalized = normalizeDirPath(dirPath);
+    if (pushHistory && normalized !== state.history[state.historyIndex]) {
+      state.history = state.history.slice(0, state.historyIndex + 1);
+      state.history.push(normalized);
+      state.historyIndex = state.history.length - 1;
+    }
+    searchInput.value = '';
+    state.filterQuery = '';
+    loadDirectory(normalized);
+  }
+
+  if (mountTarget) {
+    mountTarget.innerHTML = '';
+    mountTarget.appendChild(root);
+  }
+
+  async function loadPkgManifest() {
+    const seq = ++state.manifestSeq;
+    const info = await fetchPkgManifest(api);
+    if (seq !== state.manifestSeq) return;
+    state.pkgManifest = info;
+    renderManifestBadge();
+  }
+
+  async function loadPkgAudit() {
+    const seq = ++state.auditSeq;
+    const info = await fetchPkgAudit(api);
+    if (seq !== state.auditSeq) return;
+    state.pkgAudit = info;
+    renderStoreAuditBadge();
+  }
+
+  // Initial load from Workspace Root
+  loadDirectory('');
+  loadPkgManifest();
+  loadPkgAudit();
+
+  return root;
+}
+
+
+const PORTAL_PICKER_STYLE_ID = 'kira-portal-picker-styles';
+const PORTAL_DIR_BLOCKED_MSG =
+  'Directory FD grants are blocked by KiraPortalFD (RESOLVE_BENEATH)';
+const PORTAL_SECURITY_BADGES = Object.freeze([
+  'Zero-FUSE',
+  'SCM_RIGHTS',
+  'RESOLVE_BENEATH',
+  'O_CLOEXEC',
+  '300s TTL',
+]);
+const PORTAL_DEFAULT_TTL_SECONDS = 300;
+
+function injectPortalPickerStyles() {
+  if (typeof document === 'undefined' || document.getElementById(PORTAL_PICKER_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = PORTAL_PICKER_STYLE_ID;
+  style.textContent = `
+    .kpp-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(6, 10, 18, 0.72);
+      backdrop-filter: blur(12px) saturate(135%);
+      -webkit-backdrop-filter: blur(12px) saturate(135%);
+      font-family: var(--kira-font-sans, "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif);
+      color: var(--kira-text, #e8eef7);
+      box-sizing: border-box;
+    }
+
+    .kpp-backdrop *, .kpp-backdrop *::before, .kpp-backdrop *::after {
+      box-sizing: border-box;
+    }
+
+    .kpp-modal {
+      width: min(640px, 94vw);
+      max-height: min(560px, 88vh);
+      display: flex;
+      flex-direction: column;
+      border-radius: 14px;
+      border: 1px solid rgba(96, 165, 250, 0.28);
+      background: rgba(15, 20, 30, 0.96);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56);
+      overflow: hidden;
+    }
+
+    .kpp-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(22, 29, 43, 0.75);
+    }
+
+    .kpp-title {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+
+    .kpp-subtitle {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: rgba(148, 163, 184, 0.9);
+    }
+
+    .kpp-close-btn {
+      width: 28px;
+      height: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.05);
+      color: #e2e8f0;
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .kpp-close-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+
+    .kpp-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(12, 17, 26, 0.7);
+    }
+
+    .kpp-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(52, 211, 153, 0.38);
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      white-space: nowrap;
+    }
+
+    .kpp-nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 12px;
+    }
+
+    .kpp-up-btn {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: #e2e8f0;
+      font: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    .kpp-up-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .kpp-path {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      font-size: 11.5px;
+      color: rgba(203, 213, 225, 0.88);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kpp-list-wrap {
+      flex: 1;
+      min-height: 180px;
+      overflow: auto;
+      padding: 6px 10px;
+    }
+
+    .kpp-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .kpp-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: #e2e8f0;
+      font: inherit;
+      font-size: 12.5px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .kpp-row:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .kpp-row.is-selected {
+      background: rgba(59, 130, 246, 0.22);
+      border-color: rgba(96, 165, 250, 0.48);
+      color: #ffffff;
+    }
+
+    .kpp-row.is-dir-blocked {
+      border-color: rgba(248, 113, 113, 0.38);
+      background: rgba(239, 68, 68, 0.1);
+    }
+
+    .kpp-row-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .kpp-row-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kpp-row-meta {
+      font-size: 11px;
+      color: rgba(148, 163, 184, 0.85);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .kpp-inline-msg {
+      margin: 0 18px 10px;
+      padding: 8px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(248, 113, 113, 0.42);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fecaca;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .kpp-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(18, 24, 35, 0.9);
+    }
+
+    .kpp-selection {
+      min-width: 0;
+      font-family: var(--kira-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      font-size: 11.5px;
+      color: rgba(203, 213, 225, 0.86);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kpp-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .kpp-btn {
+      height: 30px;
+      padding: 0 13px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .kpp-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .kpp-btn-primary {
+      border-color: rgba(96, 165, 250, 0.55);
+      background: rgba(37, 99, 235, 0.85);
+      color: #ffffff;
+    }
+
+    .kpp-btn-primary:hover:not(:disabled) {
+      background: rgba(59, 130, 246, 0.95);
+    }
+
+    .kpp-btn:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function createPortalPicker() {
+  let activeBackdrop = null;
+  let activeKeyHandler = null;
+  let activeResolve = null;
+
+  function validateSelection(entry) {
+    if (!entry || typeof entry !== 'object') {
+      return {
+        ok: false,
+        code: 'E_NO_FILE',
+        message: 'Select a single regular file to grant an FD.',
+      };
+    }
+    const isDir = Boolean(
+      entry.isDir ??
+        entry.isDirectory ??
+        (entry.type === 'dir' || entry.type === 'directory' || entry.kind === 'dir')
+    );
+    if (isDir) {
+      return {
+        ok: false,
+        code: 'E_DIR_FD_BLOCKED',
+        message: PORTAL_DIR_BLOCKED_MSG,
+      };
+    }
+    const cleanPath = normalizeDirPath(entry.path || entry.name || '');
+    if (!cleanPath) {
+      return {
+        ok: false,
+        code: 'E_NO_FILE',
+        message: 'Select a single regular file to grant an FD.',
+      };
+    }
+    return {
+      ok: true,
+      entry: {
+        name: entry.name || cleanPath.split('/').pop(),
+        path: cleanPath,
+        isDir: false,
+        size: Number.isFinite(Number(entry.size)) ? Number(entry.size) : 0,
+      },
+    };
+  }
+
+  function buildGrantRecord(entry, options = {}) {
+    const check = validateSelection(entry);
+    if (!check.ok) {
+      return check;
+    }
+    const ttlSeconds =
+      Number.isFinite(Number(options.ttlSeconds)) && Number(options.ttlSeconds) > 0
+        ? Math.min(Math.floor(Number(options.ttlSeconds)), PORTAL_DEFAULT_TTL_SECONDS)
+        : PORTAL_DEFAULT_TTL_SECONDS;
+    const now = Date.now();
+    return {
+      ok: true,
+      protocol: 'KiraPortalFD',
+      transport: 'SCM_RIGHTS',
+      flags: ['RESOLVE_BENEATH', 'RESOLVE_NO_SYMLINKS', 'O_CLOEXEC'],
+      badges: [...PORTAL_SECURITY_BADGES],
+      zeroFuse: true,
+      singleFileOnly: true,
+      ttlSeconds,
+      grantedAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + ttlSeconds * 1000).toISOString(),
+      appName: typeof options.appName === 'string' && options.appName.trim()
+        ? options.appName.trim()
+        : 'Sandboxed App',
+      path: check.entry.path,
+      name: check.entry.name,
+      size: check.entry.size,
+    };
+  }
+
+  function close(result = null) {
+    if (activeKeyHandler && typeof document !== 'undefined') {
+      document.removeEventListener('keydown', activeKeyHandler);
+      activeKeyHandler = null;
+    }
+    if (activeBackdrop && activeBackdrop.parentNode) {
+      activeBackdrop.parentNode.removeChild(activeBackdrop);
+    }
+    activeBackdrop = null;
+    const resolver = activeResolve;
+    activeResolve = null;
+    if (typeof resolver === 'function') {
+      resolver(result);
+    }
+  }
+
+  function open(options = {}) {
+    if (typeof document === 'undefined') {
+      return Promise.resolve(null);
+    }
+    if (activeBackdrop) {
+      close(null);
+    }
+
+    injectPortalPickerStyles();
+
+    const api = options.api || {};
+    const appName =
+      typeof options.appName === 'string' && options.appName.trim()
+        ? options.appName.trim()
+        : 'Sandboxed App';
+    const initialDir = normalizeDirPath(options.dir || '');
+    const mountParent =
+      options.container instanceof Element ? options.container : document.body;
+
+    return new Promise((resolve) => {
+      activeResolve = resolve;
+
+      const modalState = {
+        currentDir: initialDir,
+        entries: [],
+        selectedEntry: null,
+        blockedDirPath: null,
+        inlineError: '',
+        loading: false,
+        reqSeq: 0,
+      };
+
+      const backdrop = document.createElement('div');
+      backdrop.className = 'kpp-backdrop';
+      backdrop.setAttribute('data-modal', 'kira-portal-picker');
+
+      const dialog = document.createElement('div');
+      dialog.className = 'kpp-modal';
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.setAttribute('aria-label', 'KiraPortalPicker Trusted File Grant');
+
+      // Header
+      const header = document.createElement('div');
+      header.className = 'kpp-header';
+      const headingWrap = document.createElement('div');
+      const title = document.createElement('h2');
+      title.className = 'kpp-title';
+      title.textContent = 'KiraPortalPicker — Trusted Shell File Grant';
+      const subtitle = document.createElement('p');
+      subtitle.className = 'kpp-subtitle';
+      subtitle.textContent = `Grant a single regular file FD to ${appName} (directories cannot be granted).`;
+      headingWrap.append(title, subtitle);
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'kpp-close-btn';
+      closeBtn.setAttribute('aria-label', 'Close KiraPortalPicker');
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', () => {
+        if (typeof options.onCancel === 'function') options.onCancel();
+        close(null);
+      });
+      header.append(headingWrap, closeBtn);
+
+      // Security Badges
+      const badgesBar = document.createElement('div');
+      badgesBar.className = 'kpp-badges';
+      badgesBar.setAttribute('aria-label', 'KiraPortalFD Security Guarantees');
+      for (const label of PORTAL_SECURITY_BADGES) {
+        const badge = document.createElement('span');
+        badge.className = 'kpp-badge';
+        badge.dataset.badge = label;
+        badge.textContent = label;
+        badgesBar.appendChild(badge);
+      }
+
+      // Navigation Bar
+      const nav = document.createElement('div');
+      nav.className = 'kpp-nav';
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'kpp-up-btn';
+      upBtn.textContent = 'Up';
+      upBtn.addEventListener('click', () => {
+        if (modalState.currentDir) {
+          loadPickerDir(getParentDir(modalState.currentDir));
+        }
+      });
+      const pathDisplay = document.createElement('span');
+      pathDisplay.className = 'kpp-path';
+      nav.append(upBtn, pathDisplay);
+
+      // Entries List
+      const listWrap = document.createElement('div');
+      listWrap.className = 'kpp-list-wrap';
+      const listEl = document.createElement('ul');
+      listEl.className = 'kpp-list';
+      listWrap.appendChild(listEl);
+
+      // Inline Error Message
+      const inlineMsg = document.createElement('div');
+      inlineMsg.className = 'kpp-inline-msg';
+      inlineMsg.setAttribute('role', 'alert');
+      inlineMsg.hidden = true;
+
+      // Footer
+      const footer = document.createElement('div');
+      footer.className = 'kpp-footer';
+      const selectionLabel = document.createElement('span');
+      selectionLabel.className = 'kpp-selection';
+      selectionLabel.textContent = 'No regular file selected';
+
+      const actions = document.createElement('div');
+      actions.className = 'kpp-actions';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'kpp-btn';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', () => {
+        if (typeof options.onCancel === 'function') options.onCancel();
+        close(null);
+      });
+
+      const grantBtn = document.createElement('button');
+      grantBtn.type = 'button';
+      grantBtn.className = 'kpp-btn kpp-btn-primary';
+      grantBtn.textContent = 'Grant File FD';
+      grantBtn.disabled = true;
+      grantBtn.addEventListener('click', () => {
+        const result = buildGrantRecord(modalState.selectedEntry, options);
+        if (!result.ok) {
+          modalState.inlineError = result.message;
+          renderPicker();
+          return;
+        }
+        if (typeof options.onGrant === 'function') {
+          options.onGrant(result);
+        }
+        close(result);
+      });
+
+      actions.append(cancelBtn, grantBtn);
+      footer.append(selectionLabel, actions);
+
+      dialog.append(header, badgesBar, nav, listWrap, inlineMsg, footer);
+      backdrop.appendChild(dialog);
+
+      backdrop.addEventListener('click', (evt) => {
+        if (evt.target === backdrop) {
+          if (typeof options.onCancel === 'function') options.onCancel();
+          close(null);
+        }
+      });
+
+      activeKeyHandler = (evt) => {
+        if (evt.key === 'Escape') {
+          if (typeof options.onCancel === 'function') options.onCancel();
+          close(null);
+        }
+      };
+      document.addEventListener('keydown', activeKeyHandler);
+
+      function renderPicker() {
+        upBtn.disabled = !modalState.currentDir;
+        pathDisplay.textContent = modalState.currentDir ? `/${modalState.currentDir}` : '/';
+
+        if (modalState.inlineError) {
+          inlineMsg.hidden = false;
+          inlineMsg.textContent = modalState.inlineError;
+        } else {
+          inlineMsg.hidden = true;
+          inlineMsg.textContent = '';
+        }
+
+        if (modalState.selectedEntry && !modalState.selectedEntry.isDir) {
+          selectionLabel.textContent = `FD target: /${modalState.selectedEntry.path}`;
+          grantBtn.disabled = false;
+        } else {
+          selectionLabel.textContent = 'No regular file selected';
+          grantBtn.disabled = true;
+        }
+
+        listEl.innerHTML = '';
+        if (modalState.loading) {
+          const li = document.createElement('li');
+          li.className = 'kpp-row-meta';
+          li.style.padding = '12px';
+          li.textContent = 'Loading directory...';
+          listEl.appendChild(li);
+          return;
+        }
+
+        const sorted = [...modalState.entries].sort((a, b) => {
+          if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+          return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+        });
+
+        if (sorted.length === 0) {
+          const li = document.createElement('li');
+          li.className = 'kpp-row-meta';
+          li.style.padding = '12px';
+          li.textContent = 'This folder is empty.';
+          listEl.appendChild(li);
+          return;
+        }
+
+        for (const entry of sorted) {
+          const li = document.createElement('li');
+          const rowBtn = document.createElement('button');
+          rowBtn.type = 'button';
+          const isSelected =
+            modalState.selectedEntry && modalState.selectedEntry.path === entry.path;
+          const isBlocked = entry.isDir && modalState.blockedDirPath === entry.path;
+          rowBtn.className = `kpp-row${isSelected ? ' is-selected' : ''}${
+            isBlocked ? ' is-dir-blocked' : ''
+          }`;
+          rowBtn.dataset.path = entry.path;
+          rowBtn.dataset.isDir = entry.isDir ? 'true' : 'false';
+
+          const left = document.createElement('span');
+          left.className = 'kpp-row-left';
+          const icon = document.createElement('span');
+          icon.className = 'kf-entry-icon';
+          icon.innerHTML = getSvgIcon(entry.category || (entry.isDir ? 'folder' : 'file'));
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'kpp-row-name';
+          nameSpan.textContent = entry.isDir ? `${entry.name}/` : entry.name;
+          left.append(icon, nameSpan);
+
+          const meta = document.createElement('span');
+          meta.className = 'kpp-row-meta';
+          meta.textContent = entry.isDir
+            ? 'Folder (double-click to open)'
+            : formatSize(entry.size, false);
+
+          rowBtn.append(left, meta);
+
+          rowBtn.addEventListener('click', () => {
+            const check = validateSelection(entry);
+            if (!check.ok) {
+              modalState.selectedEntry = null;
+              modalState.blockedDirPath = entry.path;
+              modalState.inlineError = check.message;
+            } else {
+              modalState.selectedEntry = entry;
+              modalState.blockedDirPath = null;
+              modalState.inlineError = '';
+            }
+            renderPicker();
+          });
+
+          if (entry.isDir) {
+            rowBtn.addEventListener('dblclick', () => {
+              loadPickerDir(entry.path);
+            });
+          }
+
+          li.appendChild(rowBtn);
+          listEl.appendChild(li);
+        }
+      }
+
+      async function loadPickerDir(dirPath) {
+        const seq = ++modalState.reqSeq;
+        modalState.currentDir = normalizeDirPath(dirPath);
+        modalState.selectedEntry = null;
+        modalState.blockedDirPath = null;
+        modalState.inlineError = '';
+        modalState.loading = true;
+        renderPicker();
+
+        try {
+          const result = await fetchDirectoryEntries(api, modalState.currentDir);
+          if (seq !== modalState.reqSeq) return;
+          modalState.currentDir = result.dir;
+          modalState.entries = result.entries;
+          modalState.loading = false;
+          renderPicker();
+        } catch (err) {
+          if (seq !== modalState.reqSeq) return;
+          modalState.loading = false;
+          modalState.entries = [];
+          modalState.inlineError = err instanceof Error ? err.message : String(err);
+          renderPicker();
+        }
+      }
+
+      activeBackdrop = backdrop;
+      mountParent.appendChild(backdrop);
+
+      if (Array.isArray(options.entries)) {
+        modalState.entries = options.entries.map((item) => {
+          const isDir = Boolean(item.isDir ?? item.isDirectory ?? item.type === 'dir');
+          const meta = classifyEntry(item.name, isDir);
+          return {
+            name: item.name,
+            path: normalizeDirPath(item.path || item.name),
+            isDir,
+            size: isDir ? 0 : Number(item.size ?? 0),
+            category: meta.category,
+            kindLabel: meta.label,
+          };
+        });
+        renderPicker();
+      } else {
+        loadPickerDir(initialDir);
+      }
+    });
+  }
+
+  return Object.freeze({
+    SECURITY_BADGES: PORTAL_SECURITY_BADGES,
+    DIR_BLOCKED_MESSAGE: PORTAL_DIR_BLOCKED_MSG,
+    DEFAULT_TTL_SECONDS: PORTAL_DEFAULT_TTL_SECONDS,
+    open,
+    close,
+    isOpen: () => Boolean(activeBackdrop),
+    validateSelection,
+    grantFile: buildGrantRecord,
+  });
+}
+
+export const KiraPortalPicker = createPortalPicker();
+
+if (typeof window !== 'undefined') {
+  window.KiraPortalPicker = KiraPortalPicker;
+}
+
+export default createFilesApp;

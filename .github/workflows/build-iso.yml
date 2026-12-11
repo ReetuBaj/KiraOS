@@ -1,0 +1,46 @@
+name: KiraOS Build, Visual QA & Bootable UEFI ISO
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-userland:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Build Dependencies
+        run: sudo apt-get update && sudo apt-get install -y gcc make python3 python3-pil
+      - name: Compile KiraOS Custom Userland (Zero Warnings)
+        run: make -j$(nproc)
+      - name: Run Native Unit & Visual Render Verification
+        run: |
+          make test
+          ./build/kira-compositor --render-ppm build/desktop.ppm
+          python3 -c "from PIL import Image; Image.open('build/desktop.ppm').save('build/kiraos_desktop.png')"
+      - name: Upload Live Rendered Desktop Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiraos-desktop-preview
+          path: build/kiraos_desktop.png
+
+  build-uefi-iso:
+    needs: build-userland
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ISO Build Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc make mmdebstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin xorriso mtools
+      - name: Build Bootable KiraOS UEFI ISO
+        run: sudo bash scripts/kira-build-iso.sh
+      - name: Upload Bootable KiraOS ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: KiraOS-x86_64-uefi-iso
+          path: build/KiraOS-*-x86_64-uefi.iso
