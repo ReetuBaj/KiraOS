@@ -69,6 +69,7 @@
 #include "kira_ios_uikit_bridge.h"
 #include "kira_t3_run_wiring.h"
 #include "kira_t3_w42_wiring.h"
+#include "kira_w45_t3_bridge.h"
 #include "kira_dyld_cache.h"
 #include "kira_shimdb.h"
 #include "kira_binderbox.h"
@@ -7213,6 +7214,37 @@ int main(int argc, char **argv) {
         int rc = kira_run_w42_status_json(jbuf, sizeof(jbuf));
         if (rc != 0) {
             fprintf(stderr, "[kira-run] --w42-status FAIL (rc=%d)\n", rc);
+            return 1;
+        }
+        printf("%s\n", jbuf);
+        return 0;
+    }
+
+    if (strcmp(argv[1], "--w45-selftest") == 0) {
+        if (kira_w45_t3_run_selftest() == 0) {
+            printf("[kira-run] Wave 45 Team 3 --w45-selftest PASS (N183+N175+N177+N180)\n");
+            return 0;
+        }
+        fprintf(stderr, "[kira-run] Wave 45 Team 3 --w45-selftest FAIL\n");
+        return 1;
+    }
+
+    if (strcmp(argv[1], "--w45-status") == 0) {
+        char jbuf[1024];
+        int rc = kira_w45_t3_status_json(jbuf, sizeof(jbuf));
+        if (rc != 0) {
+            fprintf(stderr, "[kira-run] --w45-status FAIL (rc=%d)\n", rc);
+            return 1;
+        }
+        printf("%s\n", jbuf);
+        return 0;
+    }
+
+    if (strcmp(argv[1], "--w45-redteam") == 0) {
+        char jbuf[1024];
+        int rc = kira_w45_t3_redteam_json(jbuf, sizeof(jbuf));
+        if (rc != 0) {
+            fprintf(stderr, "[kira-run] --w45-redteam FAIL (rc=%d)\n", rc);
             return 1;
         }
         printf("%s\n", jbuf);
