@@ -1,6 +1,48 @@
 #!/usr/bin/env bash
 # kira-security-gate.sh — Team 1 Security & Regression Gate for KiraOS v0.1.0-alpha
 set -euo pipefail
+# Neutralize inherited BASH_ENV/ENV startup files so child bash/ldd invocations
+# cannot silently chdir or inject aliases/commands.
+unset BASH_ENV ENV
+
+# Normalize PATH for non-interactive shells while preserving existing PATH entries.
+for _kira_dir in \
+    "/home/spark/toolchain/tools/node/bin" \
+    "${HOME:-}/toolchain/tools/node/bin" \
+    "/usr/local/bin" \
+    "/usr/bin" \
+    "/bin"
+do
+    if [[ -n "$_kira_dir" && -d "$_kira_dir" ]]; then
+        case ":${PATH:-}:" in
+            *":$_kira_dir:"*) ;;
+            *) PATH="${PATH:+$PATH:}$_kira_dir" ;;
+        esac
+    fi
+done
+export PATH
+unset _kira_dir
+
+NODE_BIN="$(command -v node 2>/dev/null || true)"
+kira_node_check() {
+    if [[ -z "${NODE_BIN:-}" || ! -x "$NODE_BIN" ]]; then
+        return 127
+    fi
+    "$NODE_BIN" --check "$@"
+}
+
+kira_file_size() {
+    local path="$1"
+    if [[ ! -f "$path" ]]; then
+        echo 9999999
+        return 0
+    fi
+    if command -v stat >/dev/null 2>&1; then
+        stat -c%s "$path" 2>/dev/null || echo 9999999
+    else
+        wc -c < "$path" 2>/dev/null | tr -d '[:space:]' || echo 9999999
+    fi
+}
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -48,22 +90,44 @@ fail() {
     printf '[FAIL] %s\n' "$1" >&2
 }
 
+# Fail-closed ELF DT_NEEDED inspector: prefers static readelf -d (safe in
+# container sandboxes without executing ld-linux), falls back to ldd.
+kira_elf_needed() {
+    local bin="$1"
+    if [[ ! -f "$bin" ]]; then
+        printf 'missing:%s\n' "$bin" >&2
+        return 127
+    fi
+    if command -v readelf >/dev/null 2>&1; then
+        local relf_out=""
+        if relf_out="$(readelf -d "$bin" 2>/dev/null)"; then
+            printf '%s\n' "$relf_out" | awk '/\(NEEDED\)/ { print }'
+            return 0
+        fi
+    fi
+    if command -v ldd >/dev/null 2>&1; then
+        ldd "$bin" 2>&1
+        return $?
+    fi
+    return 127
+}
+
 echo "============================================================"
 echo " KiraOS v0.1.0-alpha — Team 1 Security & Regression Gate"
 echo " Workspace: $ROOT_DIR"
 echo "============================================================"
 
 # ------------------------------------------------------------------------------
-# Check 1: Assert ZERO hardcoded /working_dir/ paths in $(find src -name '*.c')
+# Check 1: Assert ZERO hardcoded /working_dir/ paths in src/**/*.c
 # ------------------------------------------------------------------------------
 echo ""
-echo "--- Check 1: Hardcoded /working_dir/ path scan ($(find src -name '*.c')) ---"
+echo "--- Check 1: Hardcoded /working_dir/ path scan (src/**/*.c) ---"
 rc=0
-matches="$(grep -nF '/working_dir/' $(find src -name '*.c') 2>&1)" || rc=$?
+matches="$(grep -rnF --include='*.c' '/working_dir/' src 2>&1)" || rc=$?
 if [[ "$rc" -eq 1 ]]; then
-    pass "Check 1: Zero hardcoded '/working_dir/' paths in $(find src -name '*.c')"
+    pass "Check 1: Zero hardcoded '/working_dir/' paths in src/**/*.c"
 elif [[ "$rc" -eq 0 ]]; then
-    fail "Check 1: Found hardcoded '/working_dir/' path(s) in $(find src -name '*.c')"
+    fail "Check 1: Found hardcoded '/working_dir/' path(s) in src/**/*.c"
     printf '%s\n' "$matches" | sed 's/^/  | /' >&2
 else
     fail "Check 1: grep failed (exit $rc): $matches"
@@ -1120,11 +1184,11 @@ fi
 
 if [[ ! -f "shell/server/kira_bridge.mjs" ]]; then
     fail "Check 22c: shell/server/kira_bridge.mjs missing"
-elif ! command -v node >/dev/null 2>&1; then
+elif [[ -z "${NODE_BIN:-}" || ! -x "$NODE_BIN" ]]; then
     fail "Check 22c: node not found in PATH"
 else
     rc=0
-    node22_out="$(timeout 15 node --check shell/server/kira_bridge.mjs 2>&1)" || rc=$?
+    node22_out="$(timeout 15 "$NODE_BIN" --check shell/server/kira_bridge.mjs 2>&1)" || rc=$?
     if [[ "$rc" -ne 0 ]]; then
         fail "Check 22c: node --check shell/server/kira_bridge.mjs failed (exit $rc)"
         if [[ -n "$node22_out" ]]; then
@@ -1860,8 +1924,8 @@ rc31=0
 SOURCE_DATE_EPOCH=1704067200 bash scripts/kira-initramfs-stage.sh --stage "$tmp31_a/stage" --pack >/dev/null 2>&1 || rc31=$?
 SOURCE_DATE_EPOCH=1704067200 bash scripts/kira-initramfs-stage.sh --stage "$tmp31_b/stage" --pack >/dev/null 2>&1 || rc31=$?
 if [[ "$rc31" -eq 0 ]] && [[ -f "$tmp31_a/stage/init" && ! -L "$tmp31_a/stage/init" ]] && [[ -d "$tmp31_a/stage/newroot" ]]; then
-    h1="$(sha256sum "$tmp31_a/stage.cpio.gz" | awk '{print $1}')"
-    h2="$(sha256sum "$tmp31_b/stage.cpio.gz" | awk '{print $1}')"
+    h1="$(sha256sum "$tmp31_a/stage.cpio.gz" 2>/dev/null | awk '{print $1}' || true)"
+    h2="$(sha256sum "$tmp31_b/stage.cpio.gz" 2>/dev/null | awk '{print $1}' || true)"
     vrc=0
     bash scripts/kira-initramfs-stage.sh --verify "$tmp31_a/stage.cpio.gz" >/dev/null 2>&1 || vrc=$?
     bash scripts/kira-initramfs-stage.sh --verify-stage "$tmp31_a/stage" --json >/dev/null 2>&1 || vrc=$?
@@ -2306,11 +2370,11 @@ if missing:
     fi
 fi
 
-if [[ ! -x "scripts/kira-wine-prefix.sh" ]]; then
-    fail "Check 38b: scripts/kira-wine-prefix.sh missing or not executable"
+if [[ ! -f "scripts/kira-wine-prefix.sh" ]]; then
+    fail "Check 38b: scripts/kira-wine-prefix.sh missing"
 else
     rc_wine38=0
-    wine38_out="$(timeout 15 scripts/kira-wine-prefix.sh --check-wine --json)" || rc_wine38=$?
+    wine38_out="$(BASH_ENV="" timeout 15 bash scripts/kira-wine-prefix.sh --check-wine --json)" || rc_wine38=$?
     if [[ "$rc_wine38" -ne 0 ]]; then
         fail "Check 38b: scripts/kira-wine-prefix.sh --check-wine --json exited with status $rc_wine38"
         if [[ -n "$wine38_out" ]]; then
@@ -2838,8 +2902,8 @@ else
     fail "Check 49a: Missing one or more Team 2 Wave 17 symbols"
 fi
 
-if node --check shell/public/js/dock_topbar.js >/dev/null 2>&1 \
-    && node --check shell/public/js/app_settings.js >/dev/null 2>&1; then
+if kira_node_check shell/public/js/dock_topbar.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/app_settings.js >/dev/null 2>&1; then
     pass "Check 49b: kira-shell dock_topbar.js and app_settings.js syntax clean"
 else
     fail "Check 49b: kira-shell JS syntax check failed"
@@ -2937,7 +3001,7 @@ else
     fail "Check 54a: Missing one or more Team 2 Wave 18 RFC-W22-T2 symbols"
 fi
 
-if node --check shell/public/js/wm.js && node --check shell/public/js/app_gaming.js && node --check shell/public/js/app_hub.js && node --check shell/public/js/app_settings.js; then
+if kira_node_check shell/public/js/wm.js && kira_node_check shell/public/js/app_gaming.js && kira_node_check shell/public/js/app_hub.js && kira_node_check shell/public/js/app_settings.js; then
     pass "Check 54b: Wave 18 shell JS modules syntax clean"
 else
     fail "Check 54b: Wave 18 shell JS syntax error"
@@ -2961,7 +3025,12 @@ else
     fail "Check 55a: Missing one or more Team 3 Wave 19 symbols"
 fi
 
-ver_leaks="$(strings build/kira-run | grep -c "KIRA_VERIFY_FAULT" || true)"
+if command -v strings >/dev/null 2>&1; then
+    ver_leaks="$(strings build/kira-run 2>/dev/null | grep -c "KIRA_VERIFY_FAULT" || true)"
+else
+    ver_leaks="-1"
+fi
+ver_leaks="${ver_leaks:-0}"
 run55_out="$(./build/kira-run --dry-run --net-profile lan-only /bin/true --json 2>&1 || true)"
 iso55_out="$(bash scripts/kira-build-iso.sh --dry-run-manifest 2>&1 || true)"
 qemu55_out="$(bash scripts/kira-qemu-boot.sh --dry-run --gl-ci --assert-boot 30 2>&1 || true)"
@@ -3045,9 +3114,9 @@ else
     fail "Check 58a: Missing one or more Team 2 Wave 19 RFC-W23-T2 C11 symbols"
 fi
 
-if node --check shell/public/js/dock_topbar.js >/dev/null 2>&1 \
-    && node --check shell/public/js/app_settings.js >/dev/null 2>&1 \
-    && node --check shell/server/kira_bridge.mjs >/dev/null 2>&1 \
+if kira_node_check shell/public/js/dock_topbar.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/app_settings.js >/dev/null 2>&1 \
+    && kira_node_check shell/server/kira_bridge.mjs >/dev/null 2>&1 \
     && grep -q "kira-mic-source-pill" shell/public/js/dock_topbar.js \
     && grep -q "/api/privacy-timeline" shell/server/kira_bridge.mjs \
     && grep -q "/api/power-policy" shell/server/kira_bridge.mjs; then
@@ -3110,7 +3179,7 @@ pfd60_out="$(./build/kira-run --portal-selftest 2>&1 || true)"
 iso60_out="$(bash scripts/kira-build-iso.sh --print-manifest 2>&1 || true)"
 if [[ "$pfd60_out" == *"--portal-selftest PASS"* ]] \
     && [[ "$iso60_out" == *'"binaries_present": 6'* || "$iso60_out" == *'"binaries_present":6'* ]] \
-    && node --check shell/public/js/app_files.js >/dev/null 2>&1; then
+    && kira_node_check shell/public/js/app_files.js >/dev/null 2>&1; then
     pass "Check 60b: Live kira-run --portal-selftest PASS, ISO --print-manifest reports 6 binaries & app_files.js syntax clean"
 else
     fail "Check 60b: Live Team 3 Wave 20 --portal-selftest / ISO manifest / app_files.js check failed"
@@ -3166,10 +3235,10 @@ fi
 
 c62_out="$(./build/kira-compositor --selftest-t2 2>&1 || true)"
 if [[ "$c62_out" == *"RFC-W25-T2 selftest PASS"* ]] \
-    && node --check shell/server/kira_bridge.mjs >/dev/null 2>&1 \
-    && node --check shell/public/js/wm.js >/dev/null 2>&1 \
-    && node --check shell/public/js/dock_topbar.js >/dev/null 2>&1 \
-    && node --check shell/public/js/app_files.js >/dev/null 2>&1; then
+    && kira_node_check shell/server/kira_bridge.mjs >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/wm.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/dock_topbar.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/app_files.js >/dev/null 2>&1; then
     pass "Check 62b: Live kira-compositor --selftest-t2 PASS & upgraded kira-shell JS/MJS syntax clean"
 else
     fail "Check 62b: Live kira-compositor --selftest-t2 or shell syntax verification failed"
@@ -3303,10 +3372,10 @@ fi
 c66_rc=0
 ./build/kira-compositor --selftest-t2 >/dev/null 2>&1 || c66_rc=$?
 if [[ "$c66_rc" -eq 0 ]] \
-    && node --check shell/server/kira_bridge.mjs >/dev/null 2>&1 \
-    && node --check shell/public/js/main.js >/dev/null 2>&1 \
-    && node --check shell/public/js/app_terminal.js >/dev/null 2>&1 \
-    && node --check shell/public/js/app_sysmon.js >/dev/null 2>&1; then
+    && kira_node_check shell/server/kira_bridge.mjs >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/main.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/app_terminal.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/app_sysmon.js >/dev/null 2>&1; then
     pass "Check 66b: Live kira-compositor --selftest-t2 exited 0 & kira-shell JS/MJS syntax clean (bridge, main, terminal, sysmon)"
 else
     fail "Check 66b: Live kira-compositor --selftest-t2 (rc=${c66_rc}) or kira-shell JS/MJS syntax check failed"
@@ -3372,7 +3441,7 @@ fi
 ldd68_rc=0
 ldd68_out=""
 if [[ -f build/kira-ai ]]; then
-    ldd68_out="$(ldd build/kira-ai 2>&1)" || ldd68_rc=$?
+    ldd68_out="$(kira_elf_needed build/kira-ai 2>&1)" || ldd68_rc=$?
 else
     ldd68_rc=127
 fi
@@ -3458,12 +3527,11 @@ if [[ -x build/kira-compositor ]]; then
 else
     c71_rc=127
 fi
-node71_bin="$(command -v node 2>/dev/null || echo /home/spark/toolchain/tools/node/bin/node)"
 if [[ "$c71_rc" -eq 0 && "$c71_out" == *'RFC-W27-T2 selftest PASS'* ]] \
-    && "$node71_bin" --check shell/server/kira_bridge.mjs >/dev/null 2>&1 \
-    && "$node71_bin" --check shell/public/js/app_sysmon.js >/dev/null 2>&1 \
-    && "$node71_bin" --check shell/public/js/app_settings.js >/dev/null 2>&1 \
-    && "$node71_bin" --check shell/public/js/app_terminal.js >/dev/null 2>&1; then
+    && kira_node_check shell/server/kira_bridge.mjs >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/app_sysmon.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/app_settings.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/app_terminal.js >/dev/null 2>&1; then
     pass "Check 71b: Live kira-compositor --selftest-t2 exited 0 with RFC-W27-T2 selftest PASS & kira-shell JS/MJS syntax clean (bridge, sysmon, settings, terminal)"
 else
     fail "Check 71b: Live kira-compositor --selftest-t2 (rc=${c71_rc}) or kira-shell JS/MJS syntax check failed"
@@ -3543,7 +3611,7 @@ ai73_ldd_out=""
 ai73_self_rc=0
 ai73_self_out=""
 if [[ -x build/kira-ai ]]; then
-    ai73_ldd_out="$(ldd build/kira-ai 2>&1)" || ai73_ldd_rc=$?
+    ai73_ldd_out="$(kira_elf_needed build/kira-ai 2>&1)" || ai73_ldd_rc=$?
     ai73_self_out="$(./build/kira-ai --selftest 2>&1)" || ai73_self_rc=$?
 else
     ai73_ldd_rc=127
@@ -3589,11 +3657,11 @@ fi
 
 w28_t2_out="$(./build/kira-compositor --selftest-t2 2>&1)" || w28_t2_rc=$?
 if [[ "${w28_t2_rc:-0}" -eq 0 && "$w28_t2_out" == *'RFC-W28-T2 selftest PASS (wl_fifo_lock=ok, expose_mica=ok)'* ]] \
-    && node --check shell/server/kira_bridge.mjs >/dev/null 2>&1 \
-    && node --check shell/public/js/wm.js >/dev/null 2>&1 \
-    && node --check shell/public/js/dock_topbar.js >/dev/null 2>&1 \
-    && node --check shell/public/js/app_sysmon.js >/dev/null 2>&1 \
-    && node --check shell/public/js/app_settings.js >/dev/null 2>&1; then
+    && kira_node_check shell/server/kira_bridge.mjs >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/wm.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/dock_topbar.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/app_sysmon.js >/dev/null 2>&1 \
+    && kira_node_check shell/public/js/app_settings.js >/dev/null 2>&1; then
     pass "Check 75b: Live kira-compositor --selftest-t2 RFC-W28-T2 PASS & shell JS/MJS syntax clean"
 else
     fail "Check 75b: RFC-W28-T2 live selftest or shell syntax check failed (rc=${w28_t2_rc:-0})"
@@ -3638,8 +3706,9 @@ else
 fi
 
 w28_t4_out="$(./build/kira-ai --selftest 2>&1)" || w28_t4_rc=$?
-w28_ai_ldd="$(ldd ./build/kira-ai 2>&1)" || true
-if [[ "${w28_t4_rc:-0}" -eq 0 && "$w28_t4_out" == *'RFC-W28-T4 selftest PASS (H7_manifest_pin=ok H2_gguf_shard=ok L8_undo_wal=ok H3_sd_mtree=ok)'* ]] \
+w28_ai_ldd_rc=0
+w28_ai_ldd="$(kira_elf_needed ./build/kira-ai 2>&1)" || w28_ai_ldd_rc=$?
+if [[ "${w28_t4_rc:-0}" -eq 0 && "$w28_ai_ldd_rc" -eq 0 && "$w28_t4_out" == *'RFC-W28-T4 selftest PASS (H7_manifest_pin=ok H2_gguf_shard=ok L8_undo_wal=ok H3_sd_mtree=ok)'* ]] \
     && [[ "$w28_ai_ldd" != *'libllama'* && "$w28_ai_ldd" != *'libstdc++'* ]]; then
     pass "Check 77b: Live kira-ai --selftest RFC-W28-T4 PASS & pure C11 linkage (zero libllama/libstdc++)"
 else
@@ -3665,7 +3734,7 @@ else
 fi
 
 w29_t1_out="$(./build/kira-init --selftest 2>&1)" || w29_t1_rc=$?
-w29_bins_cnt="$(ls -1 build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-compositor build/kira-ctl 2>/dev/null | wc -l)"
+w29_bins_cnt="$( (ls -1 build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-compositor build/kira-ctl 2>/dev/null || true) | wc -l | tr -d '[:space:]' )"
 if [[ "${w29_t1_rc:-0}" -eq 0 && "$w29_t1_out" == *'RFC-W29-T1 PASS (P1_x32_cap=ok N68_visitrim=ok M1_scopeseal=ok)'* && "${w29_bins_cnt}" -eq 6 ]]; then
     pass "Check 78b: Live kira-init --selftest RFC-W29-T1 PASS & strictly 6 binaries verified"
 else
@@ -3689,11 +3758,10 @@ else
 fi
 
 w29_t2_out="$(./build/kira-compositor --selftest-t2 2>&1)" || w29_t2_rc=$?
-NODE_BIN_79="$(command -v node || echo /home/spark/toolchain/tools/node/bin/node)"
 if [[ "${w29_t2_rc:-0}" -eq 0 && "$w29_t2_out" == *'RFC-W29-T2 selftest PASS (scanout_ark=ok, ext_capture_hmac=ok, xdg_dialog=ok, ptr_warp=ok, ai_shell_redact=ok, diff_wal=ok)'* ]] \
-    && "$NODE_BIN_79" --check shell/server/kira_bridge.mjs \
-    && "$NODE_BIN_79" --check shell/public/js/app_settings.js \
-    && "$NODE_BIN_79" --check shell/public/js/app_hub.js; then
+    && kira_node_check shell/server/kira_bridge.mjs \
+    && kira_node_check shell/public/js/app_settings.js \
+    && kira_node_check shell/public/js/app_hub.js; then
     pass "Check 79b: Live kira-compositor --selftest-t2 RFC-W29-T2 PASS & kira-shell JS syntax clean"
 else
     fail "Check 79b: RFC-W29-T2 live selftest or shell JS syntax failed (rc=${w29_t2_rc:-0})"
@@ -3741,8 +3809,9 @@ else
 fi
 
 w29_t4_out="$(./build/kira-ai --selftest 2>&1)" || w29_t4_rc=$?
-w29_ai_ldd="$(ldd ./build/kira-ai 2>&1)" || true
-if [[ "${w29_t4_rc:-0}" -eq 0 && "$w29_t4_out" == *'RFC-W29-T4 selftest PASS (I2_gguf_zc=ok I12_loop_breaker=ok I8_taint_slot=ok I1_mxfp4=ok M8_ai_diff_wal=ok)'* ]] \
+w29_ai_ldd_rc=0
+w29_ai_ldd="$(kira_elf_needed ./build/kira-ai 2>&1)" || w29_ai_ldd_rc=$?
+if [[ "${w29_t4_rc:-0}" -eq 0 && "$w29_ai_ldd_rc" -eq 0 && "$w29_t4_out" == *'RFC-W29-T4 selftest PASS (I2_gguf_zc=ok I12_loop_breaker=ok I8_taint_slot=ok I1_mxfp4=ok M8_ai_diff_wal=ok)'* ]] \
     && [[ "$w29_ai_ldd" != *'libllama'* && "$w29_ai_ldd" != *'libstdc++'* ]]; then
     pass "Check 81b: Live kira-ai --selftest RFC-W29-T4 PASS & pure C11 linkage (zero libllama/libstdc++)"
 else
@@ -3775,7 +3844,7 @@ w30_t1_ctl="$(./build/kira-ctl --selftest 2>&1)" || w30_t1_ctl_rc=$?
 w30_t1_fec="$(./build/kira-ctl doctor --fec 2>&1)" || w30_t1_fec_rc=$?
 w30_total_bytes=0
 for b in build/kira-compositor build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-ctl; do
-    sz=$(stat -c%s "$b" 2>/dev/null || echo 9999999)
+    sz="$(kira_file_size "$b")"
     w30_total_bytes=$((w30_total_bytes + sz))
 done
 if [[ "${w30_t1_ctl_rc:-0}" -eq 0 && "$w30_t1_ctl" == *'RFC-W30-T1 FEC-PROBE PASS (P6)'* ]] \
@@ -3803,20 +3872,19 @@ fi
 
 w30_t2_comp="$(./build/kira-compositor --selftest-t2 2>&1)" || w30_t2_comp_rc=$?
 w30_t2_ai="$(./build/kira-ai --selftest 2>&1)" || w30_t2_ai_rc=$?
-NODE_BIN_83="$(command -v node || echo /home/spark/toolchain/tools/node/bin/node)"
 w30_t2_bytes=0
 for b in build/kira-compositor build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-ctl; do
-    sz=$(stat -c%s "$b" 2>/dev/null || echo 9999999)
+    sz="$(kira_file_size "$b")"
     w30_t2_bytes=$((w30_t2_bytes + sz))
 done
 if [[ "${w30_t2_comp_rc:-0}" -eq 0 && "$w30_t2_comp" == *'RFC-W30-T2 selftest PASS (spatial_strip=ok, focus_dual_ring=ok, micmute_pill=ok)'* ]] \
     && [[ "${w30_t2_ai_rc:-0}" -eq 0 && "$w30_t2_ai" == *'RFC-W30-T2 selftest PASS (J13_md_stream=ok)'* ]] \
     && [[ "$w30_t2_bytes" -le 4194304 ]] \
-    && "$NODE_BIN_83" --check shell/server/kira_bridge.mjs \
-    && "$NODE_BIN_83" --check shell/public/js/wm.js \
-    && "$NODE_BIN_83" --check shell/public/js/dock_topbar.js \
-    && "$NODE_BIN_83" --check shell/public/js/app_hub.js \
-    && "$NODE_BIN_83" --check shell/public/js/app_settings.js; then
+    && kira_node_check shell/server/kira_bridge.mjs \
+    && kira_node_check shell/public/js/wm.js \
+    && kira_node_check shell/public/js/dock_topbar.js \
+    && kira_node_check shell/public/js/app_hub.js \
+    && kira_node_check shell/public/js/app_settings.js; then
     pass "Check 83b: Live kira-compositor & kira-ai RFC-W30-T2 PASS, shell JS clean & 6-binary ELF ${w30_t2_bytes} B <= 4.000 MiB"
 else
     fail "Check 83b: RFC-W30-T2 live selftest, shell syntax, or ELF cap failed (comp_rc=${w30_t2_comp_rc:-0}, ai_rc=${w30_t2_ai_rc:-0}, total=${w30_t2_bytes})"
@@ -3848,7 +3916,7 @@ w30_t3_pwa="$(bash scripts/kira-pwa-launch.sh --w30-check 2>&1)" || w30_t3_pw_rc
 w30_t3_iso="$(bash scripts/kira-build-iso.sh --w30-check 2>&1)" || w30_t3_i_rc=$?
 w30_t3_bytes=0
 for b in build/kira-compositor build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-ctl; do
-    sz=$(stat -c%s "$b" 2>/dev/null || echo 9999999)
+    sz="$(kira_file_size "$b")"
     w30_t3_bytes=$((w30_t3_bytes + sz))
 done
 if [[ "${w30_t3_run_rc:-0}" -eq 0 && "$w30_t3_run" == *'RFC-W30-T3 --w30-selftest PASS (P5_media_picker=ok, P5_psi_readahead=ok, P1_futex_waitv=ok)'* ]] \
@@ -3880,13 +3948,14 @@ else
 fi
 
 w30_t4_ai="$(./build/kira-ai --selftest 2>&1)" || w30_t4_ai_rc=$?
-w30_t4_ldd="$(ldd ./build/kira-ai 2>&1)" || true
+w30_t4_ldd_rc=0
+w30_t4_ldd="$(kira_elf_needed ./build/kira-ai 2>&1)" || w30_t4_ldd_rc=$?
 w30_t4_bytes=0
 for b in build/kira-compositor build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-ctl; do
-    sz=$(stat -c%s "$b" 2>/dev/null || echo 9999999)
+    sz="$(kira_file_size "$b")"
     w30_t4_bytes=$((w30_t4_bytes + sz))
 done
-if [[ "${w30_t4_ai_rc:-0}" -eq 0 && "$w30_t4_ai" == *'RFC-W30-T4 selftest PASS (J4_zeroalloc_sampler=ok J6_yarn_rope=ok J3_mtree_prob=ok J7_mcp_origin_guard=ok)'* ]] \
+if [[ "${w30_t4_ai_rc:-0}" -eq 0 && "$w30_t4_ldd_rc" -eq 0 && "$w30_t4_ai" == *'RFC-W30-T4 selftest PASS (J4_zeroalloc_sampler=ok J6_yarn_rope=ok J3_mtree_prob=ok J7_mcp_origin_guard=ok)'* ]] \
     && [[ "$w30_t4_ldd" != *'libllama'* && "$w30_t4_ldd" != *'libstdc++'* ]] \
     && [[ "$w30_t4_bytes" -le 4194304 ]]; then
     pass "Check 85b: Live kira-ai --selftest RFC-W30-T4 PASS, pure C11 linkage & 6-binary ELF ${w30_t4_bytes} B <= 4.000 MiB"
@@ -3900,7 +3969,8 @@ fi
 w31_t1_init_rule="$(grep -A 2 '^build/kira-init:' Makefile || true)"
 w31_t1_ctl_rule="$(grep -A 2 '^build/kira-ctl:' Makefile || true)"
 w31_t1_init_nm="$(nm build/kira-init 2>&1 || true)"
-w31_t1_ai_ldd="$(ldd build/kira-ai 2>&1 || true)"
+w31_t1_ai_ldd_rc=0
+w31_t1_ai_ldd="$(kira_elf_needed build/kira-ai 2>&1)" || w31_t1_ai_ldd_rc=$?
 
 if [[ -n "$w31_t1_init_rule" ]] \
     && [[ "$w31_t1_init_rule" != *'src/runtime/core/kira_seccomp.c'* && "$w31_t1_init_rule" != *'src/compositor/kira_power.c'* ]] \
@@ -3911,7 +3981,7 @@ if [[ -n "$w31_t1_init_rule" ]] \
     && [[ "$w31_t1_init_rule" == *'src/init/kira_pnparb.c'* ]] \
     && [[ "$w31_t1_init_rule" == *'src/init/kira_seccomp_audit.c'* ]] \
     && [[ "${w31_t1_init_rule}"$'\n'"${w31_t1_ctl_rule}" == *'src/ctl/kira_scx_watch.c'* ]] \
-    && [[ -x build/kira-ai && "$w31_t1_ai_ldd" != *'libllama'* && "$w31_t1_ai_ldd" != *'libstdc++'* ]]; then
+    && [[ -x build/kira-ai && "$w31_t1_ai_ldd_rc" -eq 0 && "$w31_t1_ai_ldd" != *'libllama'* && "$w31_t1_ai_ldd" != *'libstdc++'* ]]; then
     pass "Check 86a: RFC-W31-T1 static & linkage guardrails verified (zero seccomp/power bleed in kira-init, 4 modules wired, pure C11 kira-ai)"
 else
     fail "Check 86a: RFC-W31-T1 static or linkage guardrail failed (Makefile wiring, nm symbols, missing modules, or kira-ai ldd)"
@@ -3928,7 +3998,7 @@ if [[ "$w31_t1_sched_rc" -eq 0 && "$w31_t1_sched_out" == *'"state":'* ]] \
 fi
 w31_t1_bytes=0
 for b in build/kira-compositor build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-ctl; do
-    sz=$(stat -c%s "$b" 2>/dev/null || echo 9999999)
+    sz="$(kira_file_size "$b")"
     w31_t1_bytes=$((w31_t1_bytes + sz))
 done
 if [[ "$w31_t1_init_rc" -eq 0 && "$w31_t1_init_out" == *'RFC-W31-T1 selftest PASS (N81_depfence=ok N80_pnparb=ok Q6_seccomp_audit=ok)'* ]] \
@@ -3991,7 +4061,7 @@ w31_t3_ir_rc=0
 w31_t3_initramfs="$(env -u BASH_ENV bash scripts/kira-initramfs-stage.sh --w31-check 2>&1)" || w31_t3_ir_rc=$?
 w31_t3_bytes=0
 for b in build/kira-compositor build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-ctl; do
-    sz=$(stat -c%s "$b" 2>/dev/null || echo 9999999)
+    sz="$(kira_file_size "$b")"
     w31_t3_bytes=$((w31_t3_bytes + sz))
 done
 if [[ "$w31_t3_run_rc" -eq 0 && "$w31_t3_run" == *'RFC-W31-T3 --w31-selftest PASS (Q4_lockdown_web=ok, Q5_binder_freeze=ok, N84_langate=ok)'* ]] \
@@ -4009,7 +4079,8 @@ fi
 # ------------------------------------------------------------------------------
 # Check 89: Team 4 RFC-W31-T4 ArgProvenance + AI Quota + WRRF RAG + Strict GGUF/JSON-RPC
 # ------------------------------------------------------------------------------
-w31_t4_ai_ldd="$(ldd build/kira-ai 2>&1 || true)"
+w31_t4_ai_ldd_rc=0
+w31_t4_ai_ldd="$(kira_elf_needed build/kira-ai 2>&1)" || w31_t4_ai_ldd_rc=$?
 if [[ -f include/kira_arg_provenance.h ]] \
     && grep -q "kira_arg_prov_check" include/kira_arg_provenance.h \
     && grep -q "kira_ai_quota_admit" include/kira_thermal_router.h \
@@ -4019,7 +4090,7 @@ if [[ -f include/kira_arg_provenance.h ]] \
     && grep -q "kira_jsonrpc_validate_request_strict" include/kira_jsonrpc.h \
     && [[ -f tests/ai/test_w31_t4.c ]] \
     && [[ -x build/kira-ai ]] \
-    && [[ "$w31_t4_ai_ldd" != *'libcurl'* && "$w31_t4_ai_ldd" != *'libsqlite'* && "$w31_t4_ai_ldd" != *'libpython'* && "$w31_t4_ai_ldd" != *'libssl'* ]]; then
+    && [[ "$w31_t4_ai_ldd_rc" -eq 0 && "$w31_t4_ai_ldd" != *'libcurl'* && "$w31_t4_ai_ldd" != *'libsqlite'* && "$w31_t4_ai_ldd" != *'libpython'* && "$w31_t4_ai_ldd" != *'libssl'* ]]; then
     pass "Check 89a: RFC-W31-T4 static & linkage guardrails verified (ArgProvenance, AI quota, WRRF RAG, strict GGUF/JSON-RPC, test_w31_t4.c, pure C11 kira-ai)"
 else
     fail "Check 89a: RFC-W31-T4 static or linkage guardrail failed (headers/symbols, tests/ai/test_w31_t4.c, or forbidden linkage in kira-ai)"
@@ -4029,7 +4100,7 @@ w31_t4_ai_rc=0
 w31_t4_ai_out="$(./build/kira-ai --selftest 2>&1)" || w31_t4_ai_rc=$?
 w31_t4_bytes=0
 for b in build/kira-compositor build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-ctl; do
-    sz=$(stat -c%s "$b" 2>/dev/null || echo 9999999)
+    sz="$(kira_file_size "$b")"
     w31_t4_bytes=$((w31_t4_bytes + sz))
 done
 if [[ "$w31_t4_ai_rc" -eq 0 && "$w31_t4_ai_out" == *'RFC-W31-T4 selftest PASS'* ]] \
@@ -4043,17 +4114,22 @@ fi
 # Check 90: Wave 32 RFC-W32 Static/ABI/RELRO Guardrails + Live Selftest, KiraOn & ELF Cap
 # ------------------------------------------------------------------------------
 w32_relro_missing=""
-for b90 in kira-init kira-run kira-pkg kira-ai kira-compositor kira-ctl; do
-    if [[ ! -x "build/$b90" ]]; then
-        w32_relro_missing="${w32_relro_missing} ${b90}(missing)"
-        continue
-    fi
-    w32_dyn="$(readelf -d "build/$b90" 2>/dev/null || true)"
-    if [[ "$w32_dyn" != *"BIND_NOW"* ]]; then
-        w32_relro_missing="${w32_relro_missing} ${b90}"
-    fi
-done
-w32_ai_ldd="$(ldd build/kira-ai 2>&1 || true)"
+if ! command -v readelf >/dev/null 2>&1; then
+    w32_relro_missing=" readelf(missing)"
+else
+    for b90 in kira-init kira-run kira-pkg kira-ai kira-compositor kira-ctl; do
+        if [[ ! -x "build/$b90" ]]; then
+            w32_relro_missing="${w32_relro_missing} ${b90}(missing)"
+            continue
+        fi
+        w32_dyn="$(readelf -d "build/$b90" 2>/dev/null || true)"
+        if [[ "$w32_dyn" != *"BIND_NOW"* ]]; then
+            w32_relro_missing="${w32_relro_missing} ${b90}"
+        fi
+    done
+fi
+w32_ai_ldd_rc=0
+w32_ai_ldd="$(kira_elf_needed build/kira-ai 2>&1)" || w32_ai_ldd_rc=$?
 if [[ -f include/kira_abi_contract.h ]] \
     && [[ -f include/kira_uad.h ]] \
     && [[ -f include/kira_shot.h ]] \
@@ -4063,7 +4139,7 @@ if [[ -f include/kira_abi_contract.h ]] \
     && grep -q "KIRA_SHADER_API_METAL_VK" include/kira_shader.h \
     && [[ -z "$w32_relro_missing" ]] \
     && [[ -x build/kira-ai ]] \
-    && [[ "$w32_ai_ldd" != *'libcurl'* && "$w32_ai_ldd" != *'libsqlite'* && "$w32_ai_ldd" != *'libpython'* && "$w32_ai_ldd" != *'libssl'* && "$w32_ai_ldd" != *'libstdc++'* ]]; then
+    && [[ "$w32_ai_ldd_rc" -eq 0 && "$w32_ai_ldd" != *'libcurl'* && "$w32_ai_ldd" != *'libsqlite'* && "$w32_ai_ldd" != *'libpython'* && "$w32_ai_ldd" != *'libssl'* && "$w32_ai_ldd" != *'libstdc++'* ]]; then
     pass "Check 90a: RFC-W32 static, ABI & linkage guardrails verified (W32 headers/scripts/tests, KIRA_SHADER_API_METAL_VK, 6/6 BIND_NOW Full RELRO, pure C11 kira-ai)"
 else
     fail "Check 90a: RFC-W32 static, ABI or linkage guardrail failed (files, KIRA_SHADER_API_METAL_VK, missing BIND_NOW:${w32_relro_missing:- none}, or forbidden linkage in kira-ai)"
@@ -4075,7 +4151,7 @@ w32_kiraon_rc=0
 w32_kiraon_out="$(env -u BASH_ENV bash scripts/kiraon-install.sh --w32-check 2>&1)" || w32_kiraon_rc=$?
 w32_bytes=0
 for b in build/kira-compositor build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-ctl; do
-    sz=$(stat -c%s "$b" 2>/dev/null || echo 9999999)
+    sz="$(kira_file_size "$b")"
     w32_bytes=$((w32_bytes + sz))
 done
 if [[ "$w32_run_rc" -eq 0 && "$w32_run_out" == *'RFC-W32 selftest PASS'* ]] \
@@ -4113,7 +4189,7 @@ w33_t3_apple_rc=0
 w33_t3_apple_out="$(env -u BASH_ENV bash scripts/kira-apple-launch.sh --w33-check 2>&1)" || w33_t3_apple_rc=$?
 w33_t3_bytes=0
 for b in build/kira-compositor build/kira-init build/kira-run build/kira-pkg build/kira-ai build/kira-ctl; do
-    sz=$(stat -c%s "$b" 2>/dev/null || echo 9999999)
+    sz="$(kira_file_size "$b")"
     w33_t3_bytes=$((w33_t3_bytes + sz))
 done
 if [[ "$w33_t3_run_rc" -eq 0 && "$w33_t3_run_out" == *'RFC-W33-T3 Apple/Darwin/Metal-VK/iOS selftest'* ]] \
@@ -4125,6 +4201,191 @@ else
 fi
 
 # ------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
+# Check 92: Wave 39 Team 1-4 Parity, Strict kira-ai DT_NEEDED & 4.000 MiB Cap
+# ------------------------------------------------------------------------------
+echo ""
+echo "--- Check 92: Wave 39 Team 1-4 parity, strict kira-ai DT_NEEDED & 4.000 MiB cap ---"
+w39_missing_mods=""
+for f in     src/init/kira_miniboot.c src/init/kira_cancelq.c src/init/kira_mach_cap.c     src/pkg/kira_prov_gate.c src/compositor/kira_clip_damage.c src/compositor/kira_focus_vault.c     src/compositor/kira_color_pipe.c src/compositor/kira_glass_budget.c     src/runtime/android/kira_art16_gate.c src/runtime/apple/kira_trie_bind.c     src/runtime/apple/kira_mesh_icb.c src/runtime/apple/kira_scene_fsm.c     src/runtime/apple/kira_mach_guard.c src/ai/kira_ctx_compact.c     src/ai/kira_barge_ux.c src/ai/kira_t4_ai_wiring.c     tests/ai/test_ctx_compact.c tests/ai/test_barge_ux.c; do
+    if [[ ! -f "$ROOT_DIR/$f" ]]; then
+        w39_missing_mods+="$f "
+    fi
+done
+w39_ai_libs=$(readelf -d "$ROOT_DIR/build/kira-ai" 2>/dev/null | awk -F'[][]' '/NEEDED/{print $2}' | LC_ALL=C sort | paste -sd,)
+if [[ -z "$w39_missing_mods" && "$w39_ai_libs" == "libc.so.6,libm.so.6" ]]; then
+    pass "Check 92a: Wave 39 Team 1-4 modules verified & build/kira-ai DT_NEEDED strictly libc.so.6,libm.so.6"
+else
+    fail "Check 92a: Wave 39 static/linkage gate failed (missing='${w39_missing_mods}' ai_libs='${w39_ai_libs}')"
+fi
+w39_total_bytes=$(stat -c%s "$ROOT_DIR/build/kira-init" "$ROOT_DIR/build/kira-run" "$ROOT_DIR/build/kira-pkg" "$ROOT_DIR/build/kira-ai" "$ROOT_DIR/build/kira-compositor" "$ROOT_DIR/build/kira-ctl" 2>/dev/null | awk '{s+=$1} END{print s+0}')
+if "$ROOT_DIR/build/kira-ai" --selftest >/dev/null 2>&1 && [[ "$w39_total_bytes" -gt 0 && "$w39_total_bytes" -le 4194304 ]]; then
+    pass "Check 92b: Live kira-ai --selftest W39-T4 PASS & 6-binary ELF ${w39_total_bytes} B <= 4.000 MiB"
+else
+    fail "Check 92b: Live kira-ai --selftest or 4.000 MiB cap failed (bytes=${w39_total_bytes})"
+fi
+
+# Check 93a/93b: Wave 41 Team 1 Core & Security modules + live kira-ctl w41-status
+w41_missing=""
+for _f in src/init/kira_apfs_clone.c src/init/kira_sip_gate.c src/init/kira_springboard.c src/init/kira_darling_mach.c src/init/kira_wait_graph.c src/init/kira_task_coalition.c src/init/kira_net_policy_fd.c src/pkg/kira_trust_chain.c src/init/kira_boot_order_dag.c src/init/kira_w41_t1_init_bridge.c src/ctl/kira_w41_t1_ctl_bridge.c; do
+    [[ -f "$ROOT_DIR/$_f" ]] || w41_missing+="$_f "
+done
+if [[ -z "$w41_missing" ]]; then
+    pass "Check 93a: Wave 41 Team 1 Core & Security modules (N163/N165/N166/N168/N153/N154/N158/N159/N162) present"
+else
+    fail "Check 93a: Missing Wave 41 Team 1 modules: ${w41_missing}"
+fi
+w41_json=$("$ROOT_DIR/build/kira-ctl" w41-status 2>/dev/null || true)
+if echo "$w41_json" | grep -q '"wave":41' && echo "$w41_json" | grep -q '"all_ok":true'; then
+    pass "Check 93b: Live kira-ctl w41-status JSON PASS (${w41_json})"
+else
+    fail "Check 93b: Live kira-ctl w41-status failed (out='${w41_json}')"
+fi
+
+# Check 94a/94b: Wave 42 Team 2 AluminiumShell + FolioPin + SignpostRing + Live Render + Shell UI
+w42_t2_missing=""
+for _f in src/compositor/kira_aluminium_shell.c src/compositor/kira_folio_pin.c src/compositor/kira_signpost_ring.c src/compositor/kira_w42_t2_bridge.c src/compositor/kira_w42_render_polish.c; do
+    [[ -f "$ROOT_DIR/$_f" ]] || w42_t2_missing+="$_f "
+done
+w42_t2_syms=$(nm -n "$ROOT_DIR/build/kira-compositor" 2>/dev/null | grep -E 'kira_aluminium_shell_compute_layout|kira_folio_cull_occluded|kira_signpost_compute_stats|kira_w42_comp_commit_frame|kira_w42_sdf_kern_advance' | wc -l)
+if [[ -z "$w42_t2_missing" && "$w42_t2_syms" -ge 5 ]]; then
+    pass "Check 94a: Wave 42 Team 2 C11 modules (N172/N155/N157/render-polish) live-linked in kira-compositor (${w42_t2_syms}/5 syms)"
+else
+    fail "Check 94a: Wave 42 Team 2 C11 check failed (missing='${w42_t2_missing}' syms=${w42_t2_syms})"
+fi
+w42_ppm="/tmp/kira_w42_secgate.ppm"
+rm -f "$w42_ppm"
+"$ROOT_DIR/build/kira-compositor" --render-ppm "$w42_ppm" >/dev/null 2>&1 || true
+w42_ppm_sz=$(stat -c%s "$w42_ppm" 2>/dev/null || echo 0)
+rm -f "$w42_ppm"
+if [[ "$w42_ppm_sz" -gt 100000 ]] &&    [[ -f "$ROOT_DIR/shell/public/css/w42_aluminium_glass.css" ]] &&    [[ -f "$ROOT_DIR/shell/public/js/w42_island_control.js" ]] &&    [[ -f "$ROOT_DIR/shell/public/js/w42_stage_springboard.js" ]] &&    [[ -f "$ROOT_DIR/shell/public/js/w42_apps_polish.js" ]] &&    grep -q 'w42_aluminium_glass.css' "$ROOT_DIR/shell/public/index.html"; then
+    pass "Check 94b: Wave 42 Team 2 live --render-ppm (${w42_ppm_sz} B) & 1920x1080 HiDPI shell assets verified"
+else
+    fail "Check 94b: Wave 42 Team 2 render-ppm or shell asset check failed (ppm_sz=${w42_ppm_sz})"
+fi
+
+# ------------------------------------------------------------------------------
+# Check 95a/95b: Wave 42 Team 3 Universal Multi-OS Runtime (N160/N161/N169/N170/N171/N167-lite)
+# ------------------------------------------------------------------------------
+w42_t3_srcs=(
+    "src/runtime/abi/kira_abins.c"
+    "src/runtime/abi/kira_fault_bridge.c"
+    "src/runtime/io/kira_uring_netpipe.c"
+    "src/runtime/android/kira_waydroid_art.c"
+    "src/runtime/vm/kira_cros_mvm.c"
+    "src/runtime/apple/kira_dyld4_fixups.c"
+    "src/runtime/core/kira_t3_w42_wiring.c"
+)
+w42_t3_hdrs=(
+    "include/kira_abins.h"
+    "include/kira_fault_bridge.h"
+    "include/kira_uring_netpipe.h"
+    "include/kira_waydroid_art.h"
+    "include/kira_cros_mvm.h"
+    "include/kira_dyld4_fixups.h"
+    "include/kira_t3_w42_wiring.h"
+)
+w42_t3_syms=(
+    "kira_abins_selftest"
+    "kira_fb_selftest"
+    "kira_unp_selftest"
+    "kira_wart_selftest"
+    "kira_mvm_selftest"
+    "kira_dyld4_fixups_selftest"
+    "kira_run_w42_selftest"
+)
+w42_t3_missing=0
+for _f in "${w42_t3_srcs[@]}" "${w42_t3_hdrs[@]}"; do
+    [[ -f "$ROOT_DIR/$_f" ]] || w42_t3_missing=$((w42_t3_missing + 1))
+done
+w42_t3_nm_hits=0
+if [[ -x "$ROOT_DIR/build/kira-run" ]]; then
+    _nm95="$(nm -n "$ROOT_DIR/build/kira-run" 2>/dev/null || true)"
+    for _sym in "${w42_t3_syms[@]}"; do
+        printf '%s\n' "$_nm95" | grep -Eq "[[:space:]][TtWw][[:space:]]+${_sym}$" && w42_t3_nm_hits=$((w42_t3_nm_hits + 1))
+    done
+fi
+w42_t3_nf_ok=0; grep -q "O_NOFOLLOW" "$ROOT_DIR/src/runtime/apple/kira_dyld4_fixups.c" "$ROOT_DIR/src/runtime/vm/kira_cros_mvm.c" && w42_t3_nf_ok=1
+w42_t3_16k_ok=0; grep -qE '16384|0x4000' "$ROOT_DIR/include/kira_waydroid_art.h" "$ROOT_DIR/src/runtime/android/kira_waydroid_art.c" && w42_t3_16k_ok=1
+w42_t3_fp_ok=0; grep -qi 'fairplay' "$ROOT_DIR/src/runtime/apple/kira_dyld4_fixups.c" && w42_t3_fp_ok=1
+if [[ "$w42_t3_missing" -eq 0 && "$w42_t3_nm_hits" -eq 7 && "$w42_t3_nf_ok" -eq 1 && "$w42_t3_16k_ok" -eq 1 && "$w42_t3_fp_ok" -eq 1 ]]; then
+    pass "Check 95a: Wave 42 Team 3 7/7 C11 modules+headers verified (O_NOFOLLOW, 16K Android, FairPlay fail-closed, 7/7 nm syms live in kira-run)"
+else
+    fail "Check 95a: Wave 42 Team 3 static/nm check failed (missing=${w42_t3_missing} nm=${w42_t3_nm_hits}/7 nf=${w42_t3_nf_ok} a16k=${w42_t3_16k_ok} fp=${w42_t3_fp_ok})"
+fi
+
+w42_t3_json="$("$ROOT_DIR/build/kira-run" --w42-status --json 2>/dev/null || true)"
+w42_t3_st_rc=0; "$ROOT_DIR/build/kira-run" --w42-selftest >/dev/null 2>&1 || w42_t3_st_rc=$?
+w42_t3_bytes=0
+for _b in kira-init kira-run kira-pkg kira-ai kira-compositor kira-ctl; do
+    w42_t3_bytes=$((w42_t3_bytes + $(stat -c%s "$ROOT_DIR/build/$_b" 2>/dev/null || echo 0)))
+done
+if printf '%s' "$w42_t3_json" | grep -q '"wave":42' && \
+   printf '%s' "$w42_t3_json" | grep -q '"team":3' && \
+   printf '%s' "$w42_t3_json" | grep -q '"all_ok":true' && \
+   [[ "$w42_t3_st_rc" -eq 0 && "$w42_t3_bytes" -gt 0 && "$w42_t3_bytes" -le 4194304 ]]; then
+    pass "Check 95b: Live kira-run --w42-status --json & --w42-selftest PASS + 6-binary ELF ${w42_t3_bytes} B <= 4.000 MiB"
+else
+    fail "Check 95b: Wave 42 Team 3 live status/selftest or cap failed (rc=${w42_t3_st_rc} bytes=${w42_t3_bytes} json='${w42_t3_json}')"
+fi
+
+# ------------------------------------------------------------------------------
+# Check 96a/96b: Wave 42 Team 4 KiraAI (V4/V6/V5/V1), strict DT_NEEDED & 4.000 MiB cap
+# ------------------------------------------------------------------------------
+w42_t4_srcs=(
+    "src/ai/kira_w42_capgate.c"
+    "src/ai/kira_w42_stream_ux.c"
+    "src/ai/kira_w42_graph_bm25.c"
+    "src/ai/kira_w42_bitpack158.c"
+    "src/ai/kira_t4_w42_wiring.c"
+)
+w42_t4_hdrs=(
+    "include/kira_w42_capgate.h"
+    "include/kira_w42_stream_ux.h"
+    "include/kira_w42_graph_bm25.h"
+    "include/kira_w42_bitpack158.h"
+    "include/kira_t4_w42_wiring.h"
+)
+w42_t4_syms=(
+    "kira_w42_capgate_selftest"
+    "kira_w42_stream_ux_selftest"
+    "kira_w42_graph_bm25_selftest"
+    "kira_w42_bitpack158_selftest"
+    "kira_ai_w42_selftest"
+)
+w42_t4_missing=0
+for _f in "${w42_t4_srcs[@]}" "${w42_t4_hdrs[@]}"; do
+    [[ -f "$ROOT_DIR/$_f" ]] || w42_t4_missing=$((w42_t4_missing + 1))
+done
+w42_t4_nm_hits=0
+if [[ -x "$ROOT_DIR/build/kira-ai" ]]; then
+    _nm96="$(nm -n "$ROOT_DIR/build/kira-ai" 2>/dev/null || true)"
+    for _sym in "${w42_t4_syms[@]}"; do
+        printf '%s\n' "$_nm96" | grep -Eq "[[:space:]][TtWw][[:space:]]+${_sym}$" && w42_t4_nm_hits=$((w42_t4_nm_hits + 1))
+    done
+fi
+w42_t4_dt="$(readelf -d "$ROOT_DIR/build/kira-ai" 2>/dev/null | grep '(NEEDED)' | sed -E 's/.*\[([^]]+)\].*/\1/' | sort | paste -sd, -)"
+if [[ "$w42_t4_missing" -eq 0 && "$w42_t4_nm_hits" -eq 5 && "$w42_t4_dt" == "libc.so.6,libm.so.6" ]]; then
+    pass "Check 96a: Wave 42 Team 4 5/5 AI C11 modules+headers verified (5/5 nm syms live, kira-ai DT_NEEDED=${w42_t4_dt})"
+else
+    fail "Check 96a: Wave 42 Team 4 static/nm/DT_NEEDED check failed (missing=${w42_t4_missing} nm=${w42_t4_nm_hits}/5 dt=${w42_t4_dt})"
+fi
+
+w42_t4_json="$("$ROOT_DIR/build/kira-ai" --w42-status --json 2>/dev/null || true)"
+w42_t4_st_rc=0; "$ROOT_DIR/build/kira-ai" --w42-selftest >/dev/null 2>&1 || w42_t4_st_rc=$?
+w42_t4_bytes=0
+for _b in kira-init kira-run kira-pkg kira-ai kira-compositor kira-ctl; do
+    w42_t4_bytes=$((w42_t4_bytes + $(stat -c%s "$ROOT_DIR/build/$_b" 2>/dev/null || echo 0)))
+done
+if printf '%s' "$w42_t4_json" | grep -q '"wave":42' && \
+   printf '%s' "$w42_t4_json" | grep -q '"team":4' && \
+   printf '%s' "$w42_t4_json" | grep -q '"all_ok":true' && \
+   [[ "$w42_t4_st_rc" -eq 0 && "$w42_t4_bytes" -gt 0 && "$w42_t4_bytes" -le 4194304 ]]; then
+    pass "Check 96b: Live kira-ai --w42-status --json & --w42-selftest PASS + 6-binary ELF ${w42_t4_bytes} B <= 4.000 MiB"
+else
+    fail "Check 96b: Wave 42 Team 4 live status/selftest or cap failed (rc=${w42_t4_st_rc} bytes=${w42_t4_bytes} json='${w42_t4_json}')"
+fi
+
 # Summary
 # ------------------------------------------------------------------------------
 echo ""

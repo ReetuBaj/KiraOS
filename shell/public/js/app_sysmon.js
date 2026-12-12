@@ -7,6 +7,21 @@
 const POLL_INTERVAL_MS = 5000;
 const HISTORY_LEN = 32;
 const STYLE_ID = 'kira-sysmon-styles';
+const SYSMON_RELEASE_TAG = 'v0.1.0-alpha';
+
+function readWave39DisplayDataset() {
+  const ds =
+    typeof document !== 'undefined' && document.documentElement
+      ? document.documentElement.dataset
+      : {};
+  return {
+    release: SYSMON_RELEASE_TAG,
+    colorGamut: ds.colorGamut || 'p3',
+    trueTone: ds.trueTone || 'on',
+    glassBudget: ds.glassBudget || 'ultra-120hz',
+    stageManager: ds.stageManager || 'off',
+  };
+}
 
 const FALLBACK_STATUS = Object.freeze({
   kernel: 'Linux 6.12.105+',

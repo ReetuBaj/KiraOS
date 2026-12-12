@@ -18,6 +18,20 @@ const STORAGE_WCAG_C40_FOCUS_KEY = 'kira.settings.wcagC40DualRing';
 const STORAGE_GLASS_GUARD_KEY = 'kira.settings.glassGuard';
 const STORAGE_DOCK_MAGNIFICATION_KEY = 'kira.settings.dockMagnification';
 const STORAGE_STAGE_MANAGER_KEY = 'kira.settings.stageManager';
+const STORAGE_COLOR_GAMUT_KEY = 'kira.settings.colorGamut';
+const STORAGE_TRUE_TONE_KEY = 'kira.settings.trueTone';
+const STORAGE_GLASS_BUDGET_KEY = 'kira.settings.glassBudget';
+
+const W39_COLOR_GAMUT_OPTIONS = Object.freeze([
+  Object.freeze({ id: 'p3', label: 'Display P3' }),
+  Object.freeze({ id: 'srgb', label: 'sRGB' }),
+]);
+
+const W39_GLASS_BUDGET_OPTIONS = Object.freeze([
+  Object.freeze({ id: 'ultra-120hz', label: 'Ultra 120Hz' }),
+  Object.freeze({ id: 'balanced', label: 'Balanced' }),
+  Object.freeze({ id: 'crisp-tint', label: 'Crisp Tint' }),
+]);
 
 const GLASS_GUARD_MODES = Object.freeze([
   Object.freeze({
@@ -2220,6 +2234,77 @@ function injectStyles() {
       margin-bottom: 14px;
       border-color: var(--status-accent-border, rgba(56, 189, 248, 0.3));
     }
+
+    .ks-w39-card {
+      margin-bottom: 14px;
+      border-color: rgba(56, 189, 248, 0.34);
+    }
+
+    .ks-w39-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 44px;
+      height: 24px;
+      padding: 2px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(148, 163, 184, 0.24);
+      cursor: pointer;
+      transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .ks-w39-switch:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 2px;
+    }
+
+    .ks-w39-switch.is-on {
+      background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+      border-color: rgba(56, 189, 248, 0.72);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.32);
+    }
+
+    .ks-w39-switch-knob {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.34);
+      transform: translateX(0);
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .ks-w39-switch.is-on .ks-w39-switch-knob {
+      transform: translateX(20px);
+    }
+
+    :root[data-color-gamut="p3"] {
+      --kira-gamut-profile: display-p3;
+    }
+
+    :root[data-color-gamut="srgb"] {
+      --kira-gamut-profile: srgb;
+    }
+
+    :root[data-true-tone="on"] {
+      --kira-true-tone-tint: rgba(255, 244, 224, 0.045);
+    }
+
+    :root[data-glass-budget="ultra-120hz"] {
+      --kira-glass-budget-blur: 22px;
+      --kira-glass-budget-sat: 165%;
+    }
+
+    :root[data-glass-budget="balanced"] {
+      --kira-glass-budget-blur: 14px;
+      --kira-glass-budget-sat: 135%;
+    }
+
+    :root[data-glass-budget="crisp-tint"] {
+      --kira-glass-budget-blur: 4px;
+      --kira-glass-budget-sat: 108%;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -2900,6 +2985,67 @@ function applyStageManagerToDocument(enabled) {
   return active;
 }
 
+function normalizeColorGamut(raw) {
+  const value = String(raw || '').trim().toLowerCase();
+  return value === 'srgb' ? 'srgb' : 'p3';
+}
+
+function applyColorGamutToDocument(gamut) {
+  const resolved = normalizeColorGamut(gamut);
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.colorGamut = resolved;
+  }
+  writeStoredValue(STORAGE_COLOR_GAMUT_KEY, resolved);
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent('kira:color-gamut-change', {
+        detail: { gamut: resolved },
+      })
+    );
+  }
+  return resolved;
+}
+
+function applyTrueToneToDocument(enabled) {
+  const active = Boolean(enabled);
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.trueTone = active ? 'on' : 'off';
+  }
+  writeStoredValue(STORAGE_TRUE_TONE_KEY, active ? 'on' : 'off');
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent('kira:true-tone-change', {
+        detail: { enabled: active },
+      })
+    );
+  }
+  return active;
+}
+
+function normalizeGlassBudget(raw) {
+  const value = String(raw || '').trim().toLowerCase();
+  if (value === 'balanced' || value === 'crisp-tint' || value === 'ultra-120hz') {
+    return value;
+  }
+  return 'ultra-120hz';
+}
+
+function applyGlassBudgetToDocument(budget) {
+  const resolved = normalizeGlassBudget(budget);
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.glassBudget = resolved;
+  }
+  writeStoredValue(STORAGE_GLASS_BUDGET_KEY, resolved);
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent('kira:glass-budget-change', {
+        detail: { budget: resolved },
+      })
+    );
+  }
+  return resolved;
+}
+
 function normalizeGlassGuardPayload(payload, fallbackMode = 'auto') {
   const src = payload && typeof payload === 'object' ? payload : {};
   const live = Boolean(
@@ -3475,11 +3621,28 @@ export function createSettingsApp(api = {}) {
   const initialStageManager = applyStageManagerToDocument(
     initialStageMgrRaw === 'on' || initialStageMgrRaw === 'true' || initialStageMgrRaw === '1'
   );
+  const initialColorGamutRaw =
+    (typeof document !== 'undefined' && document.documentElement?.dataset?.colorGamut) ||
+    readStoredValue(STORAGE_COLOR_GAMUT_KEY, 'p3');
+  const initialColorGamut = applyColorGamutToDocument(initialColorGamutRaw);
+  const initialTrueToneRaw =
+    (typeof document !== 'undefined' && document.documentElement?.dataset?.trueTone) ||
+    readStoredValue(STORAGE_TRUE_TONE_KEY, 'on');
+  const initialTrueTone = applyTrueToneToDocument(
+    initialTrueToneRaw !== 'off' && initialTrueToneRaw !== 'false' && initialTrueToneRaw !== '0'
+  );
+  const initialGlassBudgetRaw =
+    (typeof document !== 'undefined' && document.documentElement?.dataset?.glassBudget) ||
+    readStoredValue(STORAGE_GLASS_BUDGET_KEY, 'ultra-120hz');
+  const initialGlassBudget = applyGlassBudgetToDocument(initialGlassBudgetRaw);
 
   const state = {
     activeCategory: 'appearance',
     dockMagnification: initialDockMagnification,
     stageManager: initialStageManager,
+    colorGamut: initialColorGamut,
+    trueTone: initialTrueTone,
+    glassBudget: initialGlassBudget,
     theme: applyThemeToDocument(initialTheme),
     glassBlur: applyGlassBlurToDocument(initialBlur),
     highContrastGlass: applyGlassLegibilityToDocument(initialHighContrastGlass),
@@ -5652,6 +5815,125 @@ export function createSettingsApp(api = {}) {
       )
     );
     container.appendChild(quickCard);
+
+    // --- Wave 39: Display & Glassmorphism Live Controls ---
+    container.appendChild(el('div', 'ks-section-title', 'Display & Glassmorphism (Wave 39)'));
+    const w39Card = el('div', 'ks-card ks-w39-card');
+    w39Card.setAttribute('data-section', 'w39-display-glassmorphism');
+
+    const buildW39Switch = (checked, ariaLabel, controlId, onToggle) => {
+      const btn = el('button', checked ? 'ks-w39-switch is-on' : 'ks-w39-switch');
+      btn.type = 'button';
+      btn.setAttribute('role', 'switch');
+      btn.setAttribute('aria-checked', String(Boolean(checked)));
+      btn.setAttribute('aria-label', ariaLabel);
+      btn.setAttribute('data-control', controlId);
+      btn.appendChild(el('span', 'ks-w39-switch-knob'));
+      btn.addEventListener('click', () => {
+        onToggle(!checked);
+      });
+      return btn;
+    };
+
+    // 1. Color Gamut (Display P3 / sRGB)
+    const gamutSeg = el('div', 'ks-segmented');
+    gamutSeg.setAttribute('role', 'group');
+    gamutSeg.setAttribute('aria-label', 'Color Gamut');
+    gamutSeg.setAttribute('data-control', 'w39-color-gamut');
+    for (const opt of W39_COLOR_GAMUT_OPTIONS) {
+      const btn = el('button', 'ks-segmented-btn', opt.label);
+      btn.type = 'button';
+      btn.setAttribute('data-color-gamut-choice', opt.id);
+      const selected = state.colorGamut === opt.id;
+      btn.classList.toggle('is-active', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+      btn.addEventListener('click', () => {
+        state.colorGamut = applyColorGamutToDocument(opt.id);
+        renderActivePane();
+      });
+      gamutSeg.appendChild(btn);
+    }
+    w39Card.appendChild(
+      makeRow(
+        'Color Gamut',
+        gamutSeg,
+        state.colorGamut === 'p3'
+          ? 'Wide-gamut Display P3 pipeline active for KiraOS v0.1.0-alpha compositor surfaces.'
+          : 'Standard sRGB gamut active for color-accurate legacy web & app rendering.'
+      )
+    );
+
+    // 2. TrueTone toggle
+    const trueToneSwitch = buildW39Switch(
+      state.trueTone,
+      'Toggle TrueTone adaptive white balance',
+      'w39-true-tone',
+      (nextEnabled) => {
+        state.trueTone = applyTrueToneToDocument(nextEnabled);
+        renderActivePane();
+      }
+    );
+    w39Card.appendChild(
+      makeRow(
+        'TrueTone',
+        trueToneSwitch,
+        state.trueTone
+          ? 'Ambient white-point compensation enabled across desktop chrome and translucent sheets.'
+          : 'Raw display white point active without ambient warmth compensation.'
+      )
+    );
+
+    // 3. Glass Budget (Ultra 120Hz / Balanced / Crisp Tint)
+    const budgetSeg = el('div', 'ks-segmented');
+    budgetSeg.setAttribute('role', 'group');
+    budgetSeg.setAttribute('aria-label', 'Glass Budget');
+    budgetSeg.setAttribute('data-control', 'w39-glass-budget');
+    for (const opt of W39_GLASS_BUDGET_OPTIONS) {
+      const btn = el('button', 'ks-segmented-btn', opt.label);
+      btn.type = 'button';
+      btn.setAttribute('data-glass-budget-choice', opt.id);
+      const selected = state.glassBudget === opt.id;
+      btn.classList.toggle('is-active', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+      btn.addEventListener('click', () => {
+        state.glassBudget = applyGlassBudgetToDocument(opt.id);
+        renderActivePane();
+      });
+      budgetSeg.appendChild(btn);
+    }
+    w39Card.appendChild(
+      makeRow(
+        'Glass Budget',
+        budgetSeg,
+        state.glassBudget === 'ultra-120hz'
+          ? 'Full multi-pass translucent blur tuned for 120Hz GPU frame pacing.'
+          : state.glassBudget === 'balanced'
+            ? 'Balanced frosted glass pass optimizing battery and compositor headroom.'
+            : 'Crisp low-blur tinted surfaces minimizing GPU shader fill cost.'
+      )
+    );
+
+    // 4. Stage Manager toggle
+    const stageMgrSwitch = buildW39Switch(
+      state.stageManager,
+      'Toggle Stage Manager window grouping',
+      'w39-stage-manager',
+      (nextEnabled) => {
+        state.stageManager = applyStageManagerToDocument(nextEnabled);
+        renderActivePane();
+      }
+    );
+    w39Card.appendChild(
+      makeRow(
+        'Stage Manager',
+        stageMgrSwitch,
+        state.stageManager
+          ? 'Active — recent app clusters pinned cleanly along the left spatial rail.'
+          : 'Off — freeform floating window placement across the KiraOS workspace.'
+      )
+    );
+
+    container.appendChild(w39Card);
 
     container.appendChild(el('div', 'ks-section-title', 'Wallpaper & Surface Theme'));
     const themeCard = el('div', 'ks-card');

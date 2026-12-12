@@ -141,11 +141,17 @@ static int bplist_read_str(const uint8_t *buf, const bplist_trailer_t *tr,
     return KIRA_PLIST_OK;
 }
 
+#define KIRA_PLIST_MAX_VISITS 4096u
+
 static int bplist_validate_obj(const uint8_t *buf, const bplist_trailer_t *tr,
-                               uint64_t obj_idx, uint32_t depth) {
+                               uint64_t obj_idx, uint32_t depth, uint32_t *visits) {
     if (depth > KIRA_PLIST_MAX_DEPTH) {
         return KIRA_PLIST_ERR_DEPTH;
     }
+    if (*visits >= KIRA_PLIST_MAX_VISITS) {
+        return KIRA_PLIST_ERR_OVERFLOW;
+    }
+    (*visits)++;
     uint64_t off = 0;
     int rc = bplist_get_offset(buf, tr, obj_idx, &off);
     if (rc != KIRA_PLIST_OK) {
@@ -203,7 +209,7 @@ static int bplist_validate_obj(const uint8_t *buf, const bplist_trailer_t *tr,
             }
             for (uint64_t i = 0; i < count; i++) {
                 uint64_t ref = read_be_uint(buf + start + i * tr->object_ref_size, tr->object_ref_size);
-                rc = bplist_validate_obj(buf, tr, ref, depth + 1u);
+                rc = bplist_validate_obj(buf, tr, ref, depth + 1u, visits);
                 if (rc != KIRA_PLIST_OK) return rc;
             }
             return KIRA_PLIST_OK;
@@ -219,9 +225,9 @@ static int bplist_validate_obj(const uint8_t *buf, const bplist_trailer_t *tr,
             for (uint64_t i = 0; i < count; i++) {
                 uint64_t kref = read_be_uint(buf + start + i * tr->object_ref_size, tr->object_ref_size);
                 uint64_t vref = read_be_uint(buf + vals_start + i * tr->object_ref_size, tr->object_ref_size);
-                rc = bplist_validate_obj(buf, tr, kref, depth + 1u);
+                rc = bplist_validate_obj(buf, tr, kref, depth + 1u, visits);
                 if (rc != KIRA_PLIST_OK) return rc;
-                rc = bplist_validate_obj(buf, tr, vref, depth + 1u);
+                rc = bplist_validate_obj(buf, tr, vref, depth + 1u, visits);
                 if (rc != KIRA_PLIST_OK) return rc;
             }
             return KIRA_PLIST_OK;
@@ -260,7 +266,8 @@ static int parse_bplist(const uint8_t *buf, size_t len, kira_plist_info_t *out) 
         return KIRA_PLIST_ERR_OVERFLOW;
     }
 
-    int rc = bplist_validate_obj(buf, &tr, tr.top_object, 1u);
+    uint32_t visits = 0u;
+    int rc = bplist_validate_obj(buf, &tr, tr.top_object, 1u, &visits);
     if (rc != KIRA_PLIST_OK) {
         return rc;
     }

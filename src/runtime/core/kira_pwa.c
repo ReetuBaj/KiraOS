@@ -1568,10 +1568,17 @@ int kira_pwa_probe_fscrypt_v2(const char *profile_dir, kira_pwa_fscrypt_status_t
     memset(out, 0, sizeof(*out));
 
     struct statfs st;
-    if (statfs(profile_dir, &st) != 0) {
+    int dir_fd = open(profile_dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir_fd < 0) {
         int err = errno;
         return err > 0 ? -err : -EIO;
     }
+    if (fstatfs(dir_fd, &st) != 0) {
+        int err = errno;
+        (void)close(dir_fd);
+        return err > 0 ? -err : -EIO;
+    }
+    (void)close(dir_fd);
 
     uint64_t magic = (uint64_t)st.f_type;
     out->lacros_disabled = true;

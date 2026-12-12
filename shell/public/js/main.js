@@ -286,13 +286,13 @@ function mountElementApp(factory, container, ctx) {
 }
 
 /**
- * Balanced, non-overlapping 1920x1080 showcase layout geometry:
- * - Top bar: 0..38px
- * - Spotlight bar: ~48..98px
- * - Control Center (top-right): x ~1560..1896, y ~52..470
- * - Top row windows: y 160..552 (height 392)
- * - Bottom row windows: y 568..962 (height 394, 118px clearance above bottom edge / Dock)
- * - Dock (bottom-center): y ~994..1068
+ * Balanced, zero-overlap 1920x1080 showcase layout geometry:
+ * - Top bar safe zone: >= 44px (0..44px)
+ * - Spotlight bar: ~52..98px
+ * - Top row windows: y 124..528 (height 404, crisp breathing room below top bar & Spotlight)
+ * - Vertical gap: 16px (528..544)
+ * - Bottom row windows: y 544..948 (height 404, >= 98px..132px Dock safe clearance above bottom edge)
+ * - Horizontal outer margins: 28px; center gutter: 20px (zero overlap)
  */
 export const APP_SPECS = [
   {
@@ -300,7 +300,7 @@ export const APP_SPECS = [
     title: 'KiraOS Universal Hub',
     icon: 'hub',
     pinned: true,
-    defaultBounds: { x: 28, y: 160, width: 920, height: 392 },
+    defaultBounds: { x: 28, y: 124, width: 912, height: 404 },
     mount: (container, ctx) => mountElementApp(createHubApp, container, ctx),
   },
   {
@@ -308,7 +308,7 @@ export const APP_SPECS = [
     title: 'KiraTerminal (Live)',
     icon: 'terminal',
     pinned: true,
-    defaultBounds: { x: 28, y: 568, width: 1040, height: 394 },
+    defaultBounds: { x: 28, y: 544, width: 1032, height: 404 },
     mount: (container, ctx) => mountElementApp(createTerminalApp, container, ctx),
   },
   {
@@ -316,7 +316,7 @@ export const APP_SPECS = [
     title: 'KiraSystemMonitor',
     icon: 'sysmon',
     pinned: true,
-    defaultBounds: { x: 1088, y: 568, width: 804, height: 394 },
+    defaultBounds: { x: 1080, y: 544, width: 812, height: 404 },
     mount: (container, ctx) => mountElementApp(createSysMonApp, container, ctx),
   },
   {
@@ -324,7 +324,7 @@ export const APP_SPECS = [
     title: 'KiraFiles',
     icon: 'files',
     pinned: true,
-    defaultBounds: { x: 968, y: 160, width: 924, height: 392 },
+    defaultBounds: { x: 960, y: 124, width: 932, height: 404 },
     mount: (container, ctx) => mountElementApp(createFilesApp, container, ctx),
   },
   {
@@ -332,7 +332,7 @@ export const APP_SPECS = [
     title: 'KiraGameCenter',
     icon: 'gaming',
     pinned: true,
-    defaultBounds: { x: 72, y: 184, width: 920, height: 740 },
+    defaultBounds: { x: 72, y: 148, width: 910, height: 780 },
     mount: (container, ctx) => mountElementApp(createGamingApp, container, ctx),
   },
   {
@@ -340,7 +340,7 @@ export const APP_SPECS = [
     title: 'KiraSettings',
     icon: 'settings',
     pinned: true,
-    defaultBounds: { x: 1012, y: 184, width: 836, height: 740 },
+    defaultBounds: { x: 1002, y: 148, width: 846, height: 780 },
     mount: (container, ctx) => mountElementApp(createSettingsApp, container, ctx),
   },
   {
@@ -348,17 +348,55 @@ export const APP_SPECS = [
     title: 'KiraServices',
     icon: 'services',
     pinned: true,
-    defaultBounds: { x: 28, y: 568, width: 1040, height: 394 },
+    defaultBounds: { x: 28, y: 544, width: 1032, height: 404 },
     mount: (container, ctx) => mountElementApp(createServicesApp, container, ctx),
   },
 ];
 
 const APPS_VIEW_LAYOUT = [
-  { id: 'settings', bounds: { x: 56, y: 146, width: 864, height: 396 } },
-  { id: 'sysmon', bounds: { x: 968, y: 146, width: 896, height: 396 } },
-  { id: 'services', bounds: { x: 56, y: 568, width: 864, height: 386 } },
-  { id: 'gaming', bounds: { x: 968, y: 568, width: 896, height: 386 } },
+  { id: 'settings', bounds: { x: 40, y: 124, width: 910, height: 404 } },
+  { id: 'sysmon', bounds: { x: 970, y: 124, width: 910, height: 404 } },
+  { id: 'services', bounds: { x: 40, y: 544, width: 910, height: 404 } },
+  { id: 'gaming', bounds: { x: 970, y: 544, width: 910, height: 404 } },
 ];
+
+/**
+ * Compute zero-overlap startup window bounds respecting >=44px topbar and >=92px Dock clearance.
+ * Uses the exact balanced 1920x1080 showcase coordinates on >=1920x1080 viewports, and fits a
+ * symmetric zero-overlap 2x2 grid inside wm.getWorkarea() on smaller viewports.
+ */
+function resolveStartupLayout(entries, wm) {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1920;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 1080;
+  if (vw >= 1920 && vh >= 1080) {
+    return entries;
+  }
+  const workarea = typeof wm?.getWorkarea === 'function'
+    ? wm.getWorkarea()
+    : { x: 0, y: 44, w: vw, h: Math.max(400, vh - 44 - 108) };
+  const padX = 20;
+  const padTop = Math.max(workarea.y + 12, 56);
+  const padBottom = 16;
+  const gapX = 16;
+  const gapY = 16;
+  const availW = Math.max(660, workarea.w - padX * 2);
+  const availH = Math.max(420, workarea.y + workarea.h - padTop - padBottom);
+  const colW = Math.floor((availW - gapX) / 2);
+  const rowH = Math.floor((availH - gapY) / 2);
+
+  return entries.map((entry, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const x = workarea.x + padX + col * (colW + gapX);
+    const y = padTop + row * (rowH + gapY);
+    const width = col === 1 ? Math.max(320, workarea.x + workarea.w - padX - x) : colW;
+    const height = row === 1 ? Math.max(200, workarea.y + workarea.h - padBottom - y) : rowH;
+    return {
+      id: entry.id,
+      bounds: { x, y, width, height },
+    };
+  });
+}
 
 async function bootstrap() {
   window.__KIRA_SHELL_READY = false;
@@ -534,17 +572,22 @@ async function bootstrap() {
     window.__KIRA_VIEW === 'apps' ||
     new URLSearchParams(location.search).get('view') === 'apps';
 
-  if (isAppsView) {
-    await Promise.allSettled(
-      APPS_VIEW_LAYOUT.map(({ id, bounds }) => openWindow(id, bounds))
-    );
-  } else {
-    await Promise.allSettled([
-      openWindow('hub', APP_SPECS[0].defaultBounds),
-      openWindow('files', APP_SPECS[3].defaultBounds),
-      openWindow('terminal', APP_SPECS[1].defaultBounds),
-      openWindow('sysmon', APP_SPECS[2].defaultBounds),
-    ]);
+  const defaultStartupEntries = [
+    { id: 'hub', bounds: APP_SPECS[0].defaultBounds },
+    { id: 'files', bounds: APP_SPECS[3].defaultBounds },
+    { id: 'terminal', bounds: APP_SPECS[1].defaultBounds },
+    { id: 'sysmon', bounds: APP_SPECS[2].defaultBounds },
+  ];
+  const startupLayout = resolveStartupLayout(
+    isAppsView ? APPS_VIEW_LAYOUT : defaultStartupEntries,
+    wm
+  );
+  await Promise.allSettled(
+    startupLayout.map(({ id, bounds }) => openWindow(id, bounds))
+  );
+
+  if (window.KiraStageManager && typeof window.KiraStageManager.refreshRail === 'function') {
+    window.KiraStageManager.refreshRail();
   }
 
   window.__KIRA_SHELL_READY = true;

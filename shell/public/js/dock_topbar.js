@@ -3236,6 +3236,154 @@ const CHROME_STYLES = `
   }
 }
 
+/* KIRA_T2_TOPBAR_UPGRADE_V1 */
+/* Flagship iOS Dynamic Island Live Activity & macOS Control Center Enhancements */
+.kira-topbar-center {
+  position: relative;
+  min-height: 28px;
+}
+
+#dynamic-island.kira-dynamic-island {
+  position: relative;
+  z-index: 920;
+  min-width: 164px;
+  max-width: 348px;
+  border-radius: 999px;
+  background: rgba(5, 8, 15, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: min-width 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
+}
+
+#dynamic-island.kira-dynamic-island.is-expanded {
+  position: fixed;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 320px;
+  max-width: min(372px, calc(100vw - 24px));
+  border-radius: 22px;
+  background: rgba(6, 9, 18, 0.96);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.78), 0 0 0 1px rgba(56, 189, 248, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  z-index: 960;
+}
+
+#dynamic-island .kira-di-privacy-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: none;
+}
+
+#dynamic-island .kira-di-privacy-led.is-camera {
+  display: inline-block;
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.95);
+}
+
+#dynamic-island .kira-di-privacy-led.is-mic {
+  display: inline-block;
+  background: #f97316;
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.95);
+}
+
+#dynamic-island .kira-di-privacy-led.is-audio {
+  display: inline-block;
+  background: #a855f7;
+  box-shadow: 0 0 8px rgba(168, 85, 247, 0.95);
+}
+
+#dynamic-island.is-focus .kira-di-badge {
+  color: #c4b5fd;
+}
+
+#dynamic-island .kira-di-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-top: 4px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+#dynamic-island .kira-di-action-btn {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  border-radius: 9px;
+  padding: 5px 4px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+#dynamic-island .kira-di-action-btn:hover {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #ffffff;
+}
+
+#dynamic-island .kira-di-action-btn.is-active {
+  background: rgba(139, 92, 246, 0.28);
+  border-color: rgba(167, 139, 250, 0.56);
+  color: #ede9fe;
+}
+
+.kira-cc-flagship-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.kira-cc-flagship-row .kira-cc-tile {
+  padding: 9px 8px;
+  gap: 5px;
+  border-radius: 13px;
+}
+
+.kira-cc-flagship-row .kira-cc-tile-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+}
+
+.kira-cc-flagship-row .kira-cc-tile-title {
+  font-size: 11px;
+}
+
+.kira-cc-flagship-row .kira-cc-tile-sub {
+  font-size: 9.5px;
+}
+
+.kira-cc-tile.is-active[data-tile="kiradrop"] {
+  background: linear-gradient(145deg, rgba(14, 165, 233, 0.26), rgba(56, 189, 248, 0.18));
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.kira-cc-tile.is-active[data-tile="focus"] {
+  background: linear-gradient(145deg, rgba(139, 92, 246, 0.28), rgba(99, 102, 241, 0.24));
+  border-color: rgba(167, 139, 250, 0.55);
+}
+
+.kira-cc-tile.is-active[data-tile="truetone"] {
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.24), rgba(251, 191, 36, 0.18));
+  border-color: rgba(251, 191, 36, 0.48);
+}
+
+:root[data-truetone="on"] .kira-chrome-brightness-layer {
+  background: linear-gradient(180deg, rgba(18, 12, 4, 0.96), rgba(10, 8, 4, 0.98));
+}
+
 .kira-dock-tooltip {
   position: absolute;
   bottom: calc(100% + 10px);
@@ -4954,6 +5102,10 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
     controlCenterOpen: false, // Popover hidden at rest to preserve clean 1920x1080 layout
     wifi: true,
     bluetooth: true,
+    kiradrop: true,
+    focus: false,
+    truetone: true,
+    aiStreaming: false,
     stageManager: Boolean(wm?.isStageManager?.() ?? wm?.stageManager ?? false),
     sandbox: true,
     gamemode: false,
@@ -5129,10 +5281,24 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
 
   const topbarActiveAppEl = topbar.querySelector('[data-active-app-title]');
 
-  // ── 1b. iOS Dynamic Island (#dynamic-island) — gracefully no-ops if absent ─
-  const dynamicIsland =
+  // ── 1b. Flagship iOS Dynamic Island (#dynamic-island) — mounted in topbar ─
+  let dynamicIsland =
     containers?.dynamicIsland ||
     (typeof document !== 'undefined' ? document.getElementById('dynamic-island') : null);
+  if (!dynamicIsland && typeof document !== 'undefined' && topbar) {
+    const topbarCenterMount = topbar.querySelector('.kira-topbar-center');
+    if (topbarCenterMount) {
+      dynamicIsland = document.createElement('div');
+      dynamicIsland.id = 'dynamic-island';
+      dynamicIsland.className = 'kira-dynamic-island';
+      const versionBadgeEl = topbarCenterMount.querySelector('[data-topbar-version]');
+      if (versionBadgeEl) {
+        topbarCenterMount.insertBefore(dynamicIsland, versionBadgeEl);
+      } else {
+        topbarCenterMount.appendChild(dynamicIsland);
+      }
+    }
+  }
   let diExpanded = false;
   let diPinned = false;
   let diHoverTimer = null;
@@ -5145,6 +5311,117 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
     dynamicIsland.classList.toggle('is-expanded', diExpanded);
     dynamicIsland.setAttribute('aria-expanded', String(diExpanded));
     return diExpanded;
+  }
+
+  function buildDynamicIslandDom(hostEl) {
+    while (hostEl.firstChild) {
+      hostEl.removeChild(hostEl.firstChild);
+    }
+
+    const compact = document.createElement('div');
+    compact.className = 'kira-di-compact';
+
+    const dot = document.createElement('span');
+    dot.className = 'kira-di-dot';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const privacyLed = document.createElement('span');
+    privacyLed.className = 'kira-di-privacy-led';
+    privacyLed.setAttribute('data-di-privacy-led', '');
+    privacyLed.setAttribute('aria-hidden', 'true');
+
+    const summary = document.createElement('span');
+    summary.className = 'kira-di-summary';
+    summary.setAttribute('data-di-summary', '');
+    summary.textContent = 'KiraOS · Ready';
+
+    const badge = document.createElement('span');
+    badge.className = 'kira-di-badge';
+    badge.setAttribute('data-di-badge', '');
+    badge.textContent = `${state.volume}%`;
+
+    compact.appendChild(dot);
+    compact.appendChild(privacyLed);
+    compact.appendChild(summary);
+    compact.appendChild(badge);
+
+    const details = document.createElement('div');
+    details.className = 'kira-di-details';
+
+    const makeRow = (labelText, attrName, initialVal, extraNode = null) => {
+      const row = document.createElement('div');
+      row.className = 'kira-di-row';
+      const lbl = document.createElement('span');
+      lbl.className = 'kira-di-row-label';
+      lbl.textContent = labelText;
+      const val = document.createElement('span');
+      val.className = 'kira-di-row-val';
+      val.setAttribute(attrName, '');
+      val.textContent = initialVal;
+      row.appendChild(lbl);
+      row.appendChild(val);
+      if (extraNode) row.appendChild(extraNode);
+      details.appendChild(row);
+      return val;
+    };
+
+    const aiVal = makeRow('KiraAI', 'data-di-ai', state.aiHealth || 'Ready');
+    const telemetryVal = makeRow('CPU / RAM', 'data-di-telemetry', 'Probing…');
+
+    const micBtn = document.createElement('button');
+    micBtn.type = 'button';
+    micBtn.className = 'kira-di-mic-btn';
+    micBtn.setAttribute('data-di-mic-toggle', '');
+    micBtn.setAttribute('aria-pressed', 'false');
+    micBtn.textContent = 'Arm PTT';
+    const micVal = makeRow('PTT Mic', 'data-di-mic', 'Mic Ready', micBtn);
+
+    const taskVal = makeRow('Active Task', 'data-di-task', state.activeAppTitle || 'KiraOS');
+    const audioVal = makeRow('Audio', 'data-di-audio', `${state.volume}% · PipeWire`);
+    const healthVal = makeRow('System Health', 'data-di-health', 'Healthy');
+
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'kira-di-actions';
+    actionsRow.setAttribute('role', 'group');
+    actionsRow.setAttribute('aria-label', 'Dynamic Island Quick Actions');
+
+    const quickDefs = [
+      { action: 'spotlight', label: 'KiraAI' },
+      { action: 'sysmon', label: 'SysMon' },
+      { action: 'focus', label: 'Focus' },
+      { action: 'cc', label: 'Controls' },
+    ];
+    let focusBtn = null;
+    for (const qd of quickDefs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'kira-di-action-btn';
+      btn.setAttribute('data-di-action', qd.action);
+      btn.textContent = qd.label;
+      if (qd.action === 'focus') {
+        btn.setAttribute('aria-pressed', String(Boolean(state.focus)));
+        focusBtn = btn;
+      }
+      actionsRow.appendChild(btn);
+    }
+    details.appendChild(actionsRow);
+
+    hostEl.appendChild(compact);
+    hostEl.appendChild(details);
+
+    return {
+      summary,
+      badge,
+      privacyLed,
+      ai: aiVal,
+      telemetry: telemetryVal,
+      mic: micVal,
+      task: taskVal,
+      audio: audioVal,
+      health: healthVal,
+      micBtn,
+      focusBtn,
+    };
   }
 
   function updateDynamicIsland() {
@@ -5172,18 +5449,42 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
             ? 'W^X Warn'
             : 'Healthy';
 
+    const aiStreaming = Boolean(state.aiStreaming);
+    const aiText = aiStreaming ? 'Streaming…' : (state.aiHealth && state.aiHealth !== 'Probing…' ? state.aiHealth : 'Ready');
+
+    const telemetryParts = [];
+    if (state.cpus != null) telemetryParts.push(`${state.cpus} vCPU`);
+    if (state.ramGib != null) telemetryParts.push(`${state.ramGib} GiB`);
+    const telemetryText = telemetryParts.length > 0 ? telemetryParts.join(' · ') : `KiraOS ${state.version || KIRA_VERSION}`;
+
     dynamicIsland.classList.toggle('is-mic-live', micLive);
     dynamicIsland.classList.toggle('is-warn', healthLevel === 'warn' || state.wxClean === false);
     dynamicIsland.classList.toggle('is-fault', healthLevel === 'fault');
+    dynamicIsland.classList.toggle('is-focus', Boolean(state.focus));
     dynamicIsland.dataset.micLive = String(micLive);
     dynamicIsland.dataset.health = healthLevel;
+    dynamicIsland.dataset.focus = state.focus ? 'dnd' : 'off';
 
-    const compactSummary = micLive ? micText : activeTask;
-    const compactBadge = micLive ? 'PTT' : `${state.muted ? 'Mute' : `${state.volume}%`}`;
+    const compactSummary = micLive
+      ? micText
+      : aiStreaming
+        ? 'KiraAI · Thinking'
+        : state.focus
+          ? `Focus · ${activeTask}`
+          : `${activeTask} · ${aiText === 'Ready' ? 'KiraAI' : aiText}`;
+    const compactBadge = micLive
+      ? 'PTT'
+      : state.focus
+        ? 'DND'
+        : state.cpus != null && state.ramGib != null
+          ? `${state.cpus}c · ${state.ramGib}G`
+          : `${state.muted ? 'Mute' : `${state.volume}%`}`;
 
     if (diDom) {
       if (diDom.summary) diDom.summary.textContent = compactSummary;
       if (diDom.badge) diDom.badge.textContent = compactBadge;
+      if (diDom.ai) diDom.ai.textContent = aiText;
+      if (diDom.telemetry) diDom.telemetry.textContent = telemetryText;
       if (diDom.mic) diDom.mic.textContent = micText;
       if (diDom.task) diDom.task.textContent = activeTask;
       if (diDom.audio) diDom.audio.textContent = audioText;
@@ -5191,6 +5492,21 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
       if (diDom.micBtn) {
         diDom.micBtn.textContent = micLive ? 'Disarm' : 'Arm PTT';
         diDom.micBtn.setAttribute('aria-pressed', String(micLive));
+      }
+      if (diDom.focusBtn) {
+        diDom.focusBtn.classList.toggle('is-active', Boolean(state.focus));
+        diDom.focusBtn.setAttribute('aria-pressed', String(Boolean(state.focus)));
+        diDom.focusBtn.textContent = state.focus ? 'DND On' : 'Focus';
+      }
+      if (diDom.privacyLed) {
+        const mask = Number(state.privacyMask) || 0;
+        const hasCam = Boolean((mask & KIRA_PRIVACY_MASK.CAMERA) || (mask & 8));
+        const hasMic = Boolean((mask & KIRA_PRIVACY_MASK.MIC) || micLive);
+        const hasAud = Boolean(mask & KIRA_PRIVACY_MASK.AUDIO);
+        diDom.privacyLed.classList.remove('is-camera', 'is-mic', 'is-audio');
+        if (hasCam) diDom.privacyLed.classList.add('is-camera');
+        else if (hasMic) diDom.privacyLed.classList.add('is-mic');
+        else if (hasAud) diDom.privacyLed.classList.add('is-audio');
       }
     }
   }
@@ -5203,6 +5519,31 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
         disarmMicPill('user', { syncApi: true });
       } else {
         armMicPill({ timeoutSec: MIC_PILL_MAX_SEC, syncApi: true });
+      }
+      return;
+    }
+    const actionBtn = e.target?.closest?.('[data-di-action]');
+    if (actionBtn) {
+      e.stopPropagation();
+      const act = actionBtn.getAttribute('data-di-action');
+      if (act === 'spotlight') {
+        setDynamicIslandExpanded(false, { pinned: false });
+        focusSpotlight();
+      } else if (act === 'sysmon') {
+        setDynamicIslandExpanded(false, { pinned: false });
+        launchApp('sysmon', { wm, apps, toggleControlCenter, focusSpotlight });
+      } else if (act === 'focus') {
+        const focusTile = controlCenter?.querySelector?.('[data-tile="focus"]');
+        if (focusTile) {
+          focusTile.click();
+        } else {
+          state.focus = !state.focus;
+          document.documentElement.dataset.focus = state.focus ? 'dnd' : 'off';
+          updateDynamicIsland();
+        }
+      } else if (act === 'cc') {
+        setDynamicIslandExpanded(false, { pinned: false });
+        toggleControlCenter();
       }
       return;
     }
@@ -5232,42 +5573,23 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
 
   if (dynamicIsland) {
     if (!dynamicIsland.querySelector('[data-di-summary]') && !dynamicIsland.querySelector('[data-di-mic]')) {
-      dynamicIsland.innerHTML = `
-        <div class="kira-di-compact">
-          <span class="kira-di-dot" aria-hidden="true"></span>
-          <span class="kira-di-summary" data-di-summary>KiraOS</span>
-          <span class="kira-di-badge" data-di-badge>${state.volume}%</span>
-        </div>
-        <div class="kira-di-details">
-          <div class="kira-di-row">
-            <span class="kira-di-row-label">PTT Mic</span>
-            <span class="kira-di-row-val" data-di-mic>Mic Ready</span>
-            <button type="button" class="kira-di-mic-btn" data-di-mic-toggle aria-pressed="false">Arm PTT</button>
-          </div>
-          <div class="kira-di-row">
-            <span class="kira-di-row-label">Active Task</span>
-            <span class="kira-di-row-val" data-di-task>KiraOS</span>
-          </div>
-          <div class="kira-di-row">
-            <span class="kira-di-row-label">Audio</span>
-            <span class="kira-di-row-val" data-di-audio>${state.volume}% · PipeWire</span>
-          </div>
-          <div class="kira-di-row">
-            <span class="kira-di-row-label">System Health</span>
-            <span class="kira-di-row-val" data-di-health>Healthy</span>
-          </div>
-        </div>
-      `;
+      diDom = buildDynamicIslandDom(dynamicIsland);
+    } else {
+      diDom = {
+        summary: dynamicIsland.querySelector('[data-di-summary], [data-di-status]'),
+        badge: dynamicIsland.querySelector('[data-di-badge]'),
+        privacyLed: dynamicIsland.querySelector('[data-di-privacy-led]'),
+        ai: dynamicIsland.querySelector('[data-di-ai]'),
+        telemetry: dynamicIsland.querySelector('[data-di-telemetry]'),
+        mic: dynamicIsland.querySelector('[data-di-mic]'),
+        task: dynamicIsland.querySelector('[data-di-task]'),
+        audio: dynamicIsland.querySelector('[data-di-audio]'),
+        health: dynamicIsland.querySelector('[data-di-health]'),
+        micBtn: dynamicIsland.querySelector('[data-di-mic-toggle]'),
+        focusBtn: dynamicIsland.querySelector('[data-di-action="focus"]'),
+      };
     }
-    diDom = {
-      summary: dynamicIsland.querySelector('[data-di-summary], [data-di-status]'),
-      badge: dynamicIsland.querySelector('[data-di-badge]'),
-      mic: dynamicIsland.querySelector('[data-di-mic]'),
-      task: dynamicIsland.querySelector('[data-di-task]'),
-      audio: dynamicIsland.querySelector('[data-di-audio]'),
-      health: dynamicIsland.querySelector('[data-di-health]'),
-      micBtn: dynamicIsland.querySelector('[data-di-mic-toggle]'),
-    };
+    dynamicIsland.classList.add('kira-dynamic-island');
     dynamicIsland.setAttribute('role', dynamicIsland.getAttribute('role') || 'region');
     dynamicIsland.setAttribute('aria-label', dynamicIsland.getAttribute('aria-label') || 'Dynamic Island');
     dynamicIsland.setAttribute('aria-expanded', 'false');
@@ -5341,6 +5663,7 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
       if (micSourcePillEl) {
         micSourcePillEl.classList.remove('is-mic-live');
       }
+      updateDynamicIsland();
       return 0;
     }
 
@@ -5372,6 +5695,7 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
     if (micSourcePillEl) {
       micSourcePillEl.classList.toggle('is-mic-live', hasMic);
     }
+    updateDynamicIsland();
     return resolvedMask;
   }
 
@@ -7748,10 +8072,116 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
 
   setControlCenterOpen(false);
 
+  // Inject Flagship macOS/iOS Control Center Tiles (KiraDrop, Focus/DND, TrueTone/Display P3) via DOM APIs
+  const ccGridEl = controlCenter.querySelector('.kira-cc-grid');
+  if (ccGridEl && !controlCenter.querySelector('.kira-cc-flagship-row')) {
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const makeSvgIcon = (paths) => {
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('width', '14');
+      svg.setAttribute('height', '14');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '2');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+      for (const p of paths) {
+        const node = document.createElementNS(SVG_NS, p.tag || 'path');
+        for (const [k, v] of Object.entries(p.attrs || {})) {
+          node.setAttribute(k, v);
+        }
+        svg.appendChild(node);
+      }
+      return svg;
+    };
+
+    const makeFlagshipTile = ({ key, title, sub, active, titleAttr, iconPaths }) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = active ? 'kira-cc-tile is-active' : 'kira-cc-tile';
+      btn.setAttribute('data-tile', key);
+      btn.setAttribute('aria-pressed', String(Boolean(active)));
+      btn.title = titleAttr;
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'kira-cc-tile-icon';
+      iconWrap.setAttribute('aria-hidden', 'true');
+      iconWrap.appendChild(makeSvgIcon(iconPaths));
+
+      const titleEl = document.createElement('span');
+      titleEl.className = 'kira-cc-tile-title';
+      titleEl.textContent = title;
+
+      const subEl = document.createElement('span');
+      subEl.className = 'kira-cc-tile-sub';
+      subEl.setAttribute('data-tile-sub', key);
+      subEl.textContent = sub;
+
+      btn.appendChild(iconWrap);
+      btn.appendChild(titleEl);
+      btn.appendChild(subEl);
+      return btn;
+    };
+
+    const flagshipRow = document.createElement('div');
+    flagshipRow.className = 'kira-cc-flagship-row';
+    flagshipRow.setAttribute('role', 'group');
+    flagshipRow.setAttribute('aria-label', 'KiraDrop, Focus and Display P3 Controls');
+
+    flagshipRow.appendChild(
+      makeFlagshipTile({
+        key: 'kiradrop',
+        title: 'KiraDrop',
+        sub: state.kiradrop ? 'Contacts Only' : 'Off',
+        active: state.kiradrop,
+        titleAttr: 'KiraDrop · Peer-to-peer encrypted transfer',
+        iconPaths: [
+          { tag: 'path', attrs: { d: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z' } },
+          { tag: 'path', attrs: { d: 'M7.5 16.5a6.5 6.5 0 1 1 9 0' } },
+          { tag: 'path', attrs: { d: 'M4.5 19.5a10.5 10.5 0 1 1 15 0' } },
+        ],
+      })
+    );
+
+    flagshipRow.appendChild(
+      makeFlagshipTile({
+        key: 'focus',
+        title: 'Focus',
+        sub: state.focus ? 'Do Not Disturb' : 'Off',
+        active: state.focus,
+        titleAttr: 'Focus / Do Not Disturb · Silence non-critical alerts',
+        iconPaths: [
+          { tag: 'path', attrs: { d: 'M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z' } },
+        ],
+      })
+    );
+
+    flagshipRow.appendChild(
+      makeFlagshipTile({
+        key: 'truetone',
+        title: 'TrueTone',
+        sub: state.truetone ? 'Display P3' : 'Standard',
+        active: state.truetone,
+        titleAttr: 'TrueTone / Display P3 · Adaptive color temperature',
+        iconPaths: [
+          { tag: 'circle', attrs: { cx: '12', cy: '12', r: '4.5' } },
+          { tag: 'path', attrs: { d: 'M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77' } },
+        ],
+      })
+    );
+
+    ccGridEl.insertAdjacentElement('afterend', flagshipRow);
+  }
+
   // Wire Control Center bento tiles
   const tileSubLabels = {
     wifi: ['Off', 'Local Bridge'],
     bluetooth: ['Off', 'Standby'],
+    kiradrop: ['Off', 'Contacts Only'],
+    focus: ['Off', 'Do Not Disturb'],
+    truetone: ['Standard', 'Display P3'],
     stageManager: ['Off', 'Active'],
     sandbox: ['Audit Only', 'Landlock + Seccomp'],
     gamemode: ['Proton · Balanced', 'Proton + FSR Boost'],
@@ -7760,9 +8190,13 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
   function syncTopbarStatusIcons() {
     wifiStatusChip?.classList.toggle('is-off', !state.wifi);
     btStatusChip?.classList.toggle('is-off', !state.bluetooth);
+    document.documentElement.dataset.kiradrop = state.kiradrop ? 'contacts' : 'off';
+    document.documentElement.dataset.focus = state.focus ? 'dnd' : 'off';
+    document.documentElement.dataset.truetone = state.truetone ? 'on' : 'off';
     document.documentElement.dataset.stageManager = state.stageManager ? 'on' : 'off';
     document.documentElement.dataset.gamemode = state.gamemode ? 'on' : 'off';
     document.documentElement.dataset.sandbox = state.sandbox ? 'enforced' : 'audit';
+    updateDynamicIsland();
   }
 
   controlCenter.querySelectorAll('[data-tile]').forEach((btn) => {
@@ -8527,6 +8961,7 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
       hwMetaEl.title = hwMetaEl.textContent;
     }
 
+    updateDynamicIsland();
     await Promise.all([
       refreshSandboxPosture(),
       refreshCoreDoctor(),
@@ -8535,6 +8970,7 @@ export function initChrome({ wm, api, apps, initialData, containers } = {}) {
       refreshSandboxCheck(),
       refreshWatchdogPill(),
     ]);
+    updateDynamicIsland();
   }
 
   async function refreshSandboxPosture() {

@@ -94,7 +94,7 @@ int kira_gm_register_pid(kira_gm_manager_t *mgr,
                          int32_t pid,
                          const char *app_name,
                          uint64_t timestamp_ms) {
-    if (mgr == NULL || pid <= 0) {
+    if (mgr == NULL || pid <= 1) {
         return KIRA_GM_ERR_INVALID;
     }
 
@@ -134,7 +134,7 @@ int kira_gm_register_pid(kira_gm_manager_t *mgr,
 }
 
 int kira_gm_unregister_pid(kira_gm_manager_t *mgr, int32_t pid) {
-    if (mgr == NULL || pid <= 0) {
+    if (mgr == NULL || pid <= 1) {
         return KIRA_GM_ERR_INVALID;
     }
 
@@ -916,7 +916,7 @@ int kira_gm_adpf_report_frame(kira_gm_adpf_t *s,
 }
 
 int kira_gm_apply_uclamp(pid_t pid, uint32_t uclamp_min, uint32_t uclamp_max) {
-    if (pid < 0 || uclamp_min > uclamp_max || uclamp_max > KIRA_GM_UCLAMP_MAX) {
+    if (pid < 0 || pid == 1 || uclamp_min > uclamp_max || uclamp_max > KIRA_GM_UCLAMP_MAX) {
         return -EINVAL;
     }
 

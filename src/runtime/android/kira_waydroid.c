@@ -2246,7 +2246,7 @@ int kira_wd_binder_freeze_two_phase(int binder_fd,
         out->binder_fd = binder_fd;
         out->pid = pid;
     }
-    if (pid == 0U || !cgroup_freeze_path || !wd_is_safe_path(cgroup_freeze_path)) {
+    if (pid <= 1U || !cgroup_freeze_path || !wd_is_safe_path(cgroup_freeze_path)) {
         if (out) { out->last_errno = EINVAL; }
         return -EINVAL;
     }
@@ -2307,7 +2307,7 @@ int kira_wd_binder_freeze_two_phase(int binder_fd,
 int kira_wd_binder_thaw(int binder_fd,
                         const char *cgroup_freeze_path,
                         uint32_t pid) {
-    if (pid == 0U || !cgroup_freeze_path || !wd_is_safe_path(cgroup_freeze_path)) {
+    if (pid <= 1U || !cgroup_freeze_path || !wd_is_safe_path(cgroup_freeze_path)) {
         return -EINVAL;
     }
     int cg_rc = wd_write_cgroup_freeze(cgroup_freeze_path, '0');

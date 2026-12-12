@@ -5,7 +5,7 @@
 
 const TOPBAR_SAFE_TOP = 44;
 const TOPBAR_HEIGHT = TOPBAR_SAFE_TOP;
-const DOCK_MIN_SAFE_BOTTOM = 86;
+const DOCK_MIN_SAFE_BOTTOM = 92;
 const DOCK_SAFE_BOTTOM = 108;
 const DOCK_HEIGHT = DOCK_SAFE_BOTTOM;
 const GRID_GAP = 12;
@@ -19,7 +19,7 @@ const SNAP_FLYOUT_HOVER_DELAY_MS = 350;
 const SNAP_FLYOUT_CLOSE_DELAY_MS = 180;
 const SNAP_ANIMATION_MS = 230;
 const EXPOSE_TOP_INSET = 44;
-const EXPOSE_BOTTOM_INSET = 88;
+const EXPOSE_BOTTOM_INSET = 96;
 const EXPOSE_GAP = 24;
 const EXPOSE_TRANSITION_MS = 280;
 const STAGE_RAIL_WIDTH = 160;
@@ -156,8 +156,18 @@ export class KiraWM {
     this._onViewportResize = this._handleViewportResize.bind(this);
     this._onDocumentPointerDown = this._handleDocumentPointerDown.bind(this);
 
+    this.stageManager = {
+      toggle: (forceState) => this.toggleStageManager(forceState),
+      isEnabled: () => this.isStageManagerActive(),
+      refreshRail: () => this.refreshStageRail(),
+      enable: () => this.toggleStageManager(true),
+      disable: () => this.toggleStageManager(false),
+      switchTo: (id) => this.focusWindow(id),
+    };
+
     if (typeof window !== 'undefined') {
       window.KiraWM = this;
+      window.KiraStageManager = this.stageManager;
       window.addEventListener('keydown', this._onKeyDown);
       window.addEventListener('resize', this._onViewportResize);
     }
@@ -3548,7 +3558,18 @@ body.kira-expose-active {
         this.closeSnapLayoutFlyout();
         return;
       }
-      this._closeSpotlightResults();
+      this._closeOverlaysOnEscape();
+      return;
+    }
+
+    const isKeyK = e.code === 'KeyK' || (typeof e.key === 'string' && e.key.toLowerCase() === 'k');
+    const isSpaceKey = e.code === 'Space' || e.key === ' ';
+    if (
+      (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && isSpaceKey)
+      || (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && isKeyK)
+    ) {
+      e.preventDefault();
+      this.openSpotlight();
       return;
     }
 
@@ -3923,9 +3944,20 @@ body.kira-expose-active {
   }
 
   /**
+   * Public refresh helper for Stage Manager rail (`window.KiraStageManager.refreshRail()`).
+   * @returns {number} Number of thumbnail cards rendered in `#stage-rail`
+   */
+  refreshStageRail() {
+    if (this._stageManagerActive) {
+      this._syncStageWindowVisibility();
+    }
+    return this._renderStageRail();
+  }
+
+  /**
    * Populate `#stage-rail` on the left edge with glass thumbnail cards of background
-   * open windows. Clicking a card smoothly brings that window to front and swaps the
-   * previous focused window into the rail.
+   * and minimized windows. Clicking a card smoothly brings that window to front and
+   * swaps the previous focused window into the rail. Uses strictly DOM APIs (zero innerHTML).
    * @returns {number} Number of thumbnail cards rendered in `#stage-rail`
    * @private
    */
@@ -3940,20 +3972,24 @@ body.kira-expose-active {
     rail.setAttribute('aria-hidden', this._stageManagerActive ? 'false' : 'true');
 
     if (!this._stageManagerActive) {
-      rail.innerHTML = '';
+      rail.replaceChildren();
       return 0;
     }
 
     const bgWindows = [];
     for (const [id, rec] of this.windows) {
       const winWs = rec.workspace === 2 ? 2 : 1;
-      if (!rec.visible || rec.minimized || winWs !== this.workspace) continue;
+      if (winWs !== this.workspace) continue;
+      if (!rec.visible && !rec.minimized) continue;
       if (id === this.activeId) continue;
       bgWindows.push(rec);
     }
 
-    // Order most-recently-focused background windows first so the previous active window appears at the top
+    // Order active-workspace background windows first (MRU), then minimized windows
     bgWindows.sort((a, b) => {
+      if (Boolean(a.minimized) !== Boolean(b.minimized)) {
+        return a.minimized ? 1 : -1;
+      }
       const ia = this._stageMruOrder.indexOf(a.id);
       const ib = this._stageMruOrder.indexOf(b.id);
       if (ia !== -1 && ib !== -1) return ia - ib;
@@ -3964,7 +4000,7 @@ body.kira-expose-active {
       return zb - za;
     });
 
-    rail.innerHTML = '';
+    rail.replaceChildren();
 
     if (bgWindows.length === 0) {
       const empty = document.createElement('div');
@@ -3974,13 +4010,18 @@ body.kira-expose-active {
       return 0;
     }
 
+    const dotClasses = ['dot-r', 'dot-y', 'dot-g'];
+    const lineClasses = ['w-75', 'w-55', 'w-85'];
+
     for (const rec of bgWindows) {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'kira-stage-card';
+      card.className = rec.minimized ? 'kira-stage-card is-minimized' : 'kira-stage-card';
       card.dataset.winId = rec.id;
-      card.setAttribute('aria-label', `Switch to ${rec.title || rec.id}`);
-      card.title = rec.title || rec.id;
+      card.dataset.minimized = rec.minimized ? 'true' : 'false';
+      const titleLabel = rec.title || rec.id;
+      card.setAttribute('aria-label', `Switch to ${titleLabel}`);
+      card.title = rec.minimized ? `${titleLabel} (Minimized)` : titleLabel;
 
       const header = document.createElement('div');
       header.className = 'kira-stage-card-header';
@@ -3988,20 +4029,35 @@ body.kira-expose-active {
       const dots = document.createElement('span');
       dots.className = 'kira-stage-card-dots';
       dots.setAttribute('aria-hidden', 'true');
-      dots.innerHTML = '<i class="dot-r"></i><i class="dot-y"></i><i class="dot-g"></i>';
+      for (const dotCls of dotClasses) {
+        const dotEl = document.createElement('i');
+        dotEl.className = dotCls;
+        dots.appendChild(dotEl);
+      }
 
       const label = document.createElement('span');
       label.className = 'kira-stage-card-title';
-      label.textContent = rec.title || rec.id;
+      label.textContent = titleLabel;
 
       header.append(dots, label);
 
       const preview = document.createElement('div');
       preview.className = 'kira-stage-card-preview';
       preview.setAttribute('aria-hidden', 'true');
-      preview.innerHTML = '<span class="kira-stage-line w-75"></span><span class="kira-stage-line w-55"></span><span class="kira-stage-line w-85"></span>';
+      for (const lineCls of lineClasses) {
+        const lineEl = document.createElement('span');
+        lineEl.className = `kira-stage-line ${lineCls}`;
+        preview.appendChild(lineEl);
+      }
 
       card.append(header, preview);
+
+      if (rec.minimized) {
+        const badge = document.createElement('span');
+        badge.className = 'kira-stage-badge';
+        badge.textContent = 'Minimized';
+        card.appendChild(badge);
+      }
 
       card.addEventListener('click', (e) => {
         e.preventDefault();
@@ -4224,6 +4280,21 @@ body.kira-expose-active {
 #stage-rail .kira-stage-line.w-75 { width: 75%; }
 #stage-rail .kira-stage-line.w-55 { width: 55%; background: rgba(56, 189, 248, 0.28); }
 #stage-rail .kira-stage-line.w-85 { width: 85%; }
+#stage-rail .kira-stage-card.is-minimized {
+  opacity: 0.78;
+  border-style: dashed;
+}
+#stage-rail .kira-stage-badge {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(186, 230, 253, 0.92);
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+}
 #stage-rail .kira-stage-empty {
   padding: 8px 10px;
   border-radius: 10px;

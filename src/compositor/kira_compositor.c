@@ -51,6 +51,9 @@
 #include "kira_ambient_drop.h"
 #include "kira_damage.h"
 #include "kira_anim.h"
+#include "kira_t2_comp_wiring.h"
+#include "kira_w42_t2_bridge.h"
+#include "kira_w42_render_polish.h"
 #include "novaos/types.h"
 #include "novaos/fb.h"
 #include "novaos/kira_sdf_gfx.h"
@@ -92,7 +95,7 @@ static void kcomp_capture_term_once(void) {
     kira_pty_t pty;
     char *sh_argv[] = {
         "/bin/sh", "-c",
-        "echo '$ uname -sr'; uname -sr; echo '$ kira-doctor'; echo 'HEALTHY | 276 C11 Mods | 0 Errs'",
+        "echo '$ uname -sr'; uname -sr; echo '$ kira-doctor'; echo 'HEALTHY | W42 Pure-C11 | 0 Errs'",
         NULL
     };
     if (kira_pty_spawn(&pty, sh_argv, 60U, 10U) == 0) {
@@ -167,7 +170,7 @@ typedef struct {
     kcomp_rect_t cc_tiles[4];
 } kcomp_layout_t;
 
-#define KCOMP_LAYOUT_GUTTER 14U
+#define KCOMP_LAYOUT_GUTTER 16U
 
 static bool kcomp_rects_intersect(kcomp_rect_t a, kcomp_rect_t b) {
     if (a.w == 0U || a.h == 0U || b.w == 0U || b.h == 0U) return false;
@@ -644,6 +647,13 @@ static void kcomp_render_frame(u32 W, u32 H) {
         u32 di_dot    = mic_live ? 0xFFEF4444U : (unread_cnt > 0U ? 0xFF34D399U : 0xFF38BDF8U);
 
         ksdf_fill_rrect_glass(di_x, di_y, di_w, di_h, di_r, di_tint, di_border, 6U);
+        {
+            const fb_info_t *di_fbi = fb_get_info();
+            if (di_fbi != NULL && di_fbi->pixels != NULL) {
+                kira_w42_draw_dynamic_island_fb(di_fbi->pixels, W, H,
+                    (int32_t)di_x, (int32_t)di_y, (int32_t)di_w, (int32_t)di_h);
+            }
+        }
         ksdf_fill_circle_aa((i32)(di_x + 16U), (i32)(di_y + di_h / 2U), 4, di_dot);
 
         char di_text[40];
@@ -1412,6 +1422,21 @@ int main(int argc, char **argv) {
                sizeof(seq) / sizeof(seq[0]), g_cx, g_cy, g_cc_on[3] ? "ON" : "OFF", g_spot_buf);
     }
     kcomp_render_frame(W, H);
+    {
+        kira_w42_comp_state_t w42_st;
+        char w42_status[64];
+        if (kira_w42_comp_init(&w42_st, W, H, 4096u, 2u) == 0) {
+            (void)kira_w42_comp_register_window(&w42_st, 1u, 110, 56, 440, 310, 10u, 1u);
+            (void)kira_w42_comp_register_window(&w42_st, 2u, 564, 56, 430, 310, 20u, 1u);
+            (void)kira_w42_comp_commit_frame(&w42_st, 4100u, w42_status, sizeof(w42_status));
+            (void)kira_w42_sdf_kern_advance('A', 'V', 8);
+            if (render_buf) {
+                kira_w42_draw_specular_border_fb(render_buf, W, H,
+                    w42_st.layout.dock.x, w42_st.layout.dock.y,
+                    w42_st.layout.dock.w, w42_st.layout.dock.h, w42_st.layout.specular_alpha);
+            }
+        }
+    }
     kcomp_present_frame(hw_fb, hw_pitch, render_buf, W, H);
 
     if (ppm_out) {
@@ -1474,7 +1499,8 @@ int main(int argc, char **argv) {
             if (ev_fds[i] >= 0) close(ev_fds[i]);
         }
     } else {
-        printf("[kira-compositor] SELFTEST PASS (%ux%ux32 headless framebuffer rendered cleanly)\n", W, H);
+        if (kira_compositor_w39_selftest() != 0) { fprintf(stderr, "[kira-compositor] RFC-W39-T2 wiring selftest FAIL\n"); return 1; }
+    printf("[kira-compositor] SELFTEST PASS (%ux%ux32 headless framebuffer rendered cleanly)\n", W, H);
     }
 
     if (shadow_buf) {

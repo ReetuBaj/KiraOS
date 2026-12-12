@@ -39,6 +39,7 @@
 #include "kira_reloccas.h"
 #include "kira_kabi612.h"
 #include "kira_dlc.h"
+#include "kira_t1_daemon_wiring.h"
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
@@ -6143,6 +6144,7 @@ static int run_selftest(void) {
         r_cleanup == 0 && r_seccomp == 0 && r_txpkg == 0 && r_net_iso == 0 && r_reloccas == 0) {
         printf("[kira-pkg] LIVE Linux kernel seccomp-BPF sandbox enforced (ptrace -> EPERM)\n");
         printf("[kira-pkg] SELFTEST PASS (v2 SHA-256 + Ed25519 keygen/pin/pack/verify/verify-json/info + atomic A/B install/list/rollback/gc/remove/audit/audit-store/list-keys/export-manifest/verify-manifest/diff-manifest + PKG-W8-1/AI-W10-2 + rollback symlink/payload pre-check + signing key hygiene + RFC-W21-T3-B fs-verity/RENAME_EXCHANGE + relpath/O_NOFOLLOW hardening + header/payload/trailing tamper rejection + live seccomp-BPF + W24-T1 TXPKG+NETISO)\n");
+    if (kira_pkg_w39_selftest() != 0) { return 1; }
         return 0;
     }
 

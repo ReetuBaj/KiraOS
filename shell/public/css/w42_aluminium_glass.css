@@ -1,0 +1,356 @@
+/* ==========================================================================
+   KiraOS v0.1.0-alpha — Wave 42 AluminiumShell Liquid Glass Stylesheet
+   Target: 1920x1080 HiDPI Chromium · Inter · macOS Tahoe / iOS / Aluminium-OS
+   Namespace: .w42-* & --w42-* (zero conflict with tokens.css / desktop.css)
+   ========================================================================== */
+
+:root {
+  --w42-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
+  --w42-glass-bg: rgba(16, 20, 30, 0.72);
+  --w42-glass-bg-hover: rgba(24, 30, 44, 0.78);
+  --w42-glass-tile: rgba(255, 255, 255, 0.06);
+  --w42-glass-tile-hover: rgba(255, 255, 255, 0.11);
+  --w42-glass-blur: blur(28px) saturate(185%);
+  --w42-border: rgba(255, 255, 255, 0.14);
+  --w42-border-strong: rgba(255, 255, 255, 0.24);
+  --w42-specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --w42-specular-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --w42-shadow-ambient: 0 24px 56px rgba(2, 6, 16, 0.56), 0 8px 20px rgba(2, 6, 16, 0.36), 0 2px 6px rgba(0, 0, 0, 0.28);
+  --w42-shadow-pill: 0 10px 26px rgba(2, 6, 16, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+  --w42-text-primary: rgba(246, 249, 255, 0.96);
+  --w42-text-secondary: rgba(196, 208, 230, 0.76);
+  --w42-text-muted: rgba(154, 168, 194, 0.58);
+  --w42-accent: #5ea0ff;
+  --w42-accent-glow: rgba(94, 160, 255, 0.28);
+  --w42-emerald: #34d399;
+  --w42-amber: #fbbf24;
+  --w42-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 1. Inter Typography & Shared macOS Tahoe Liquid Glass Surfaces */
+.w42-root, .w42-dynamic-island, .w42-control-center, .w42-stage-strip,
+.w42-spotlight-overlay, .w42-springboard-badge, .w42-app-telemetry-bar {
+  font-family: var(--w42-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  color: var(--w42-text-primary);
+  box-sizing: border-box;
+}
+
+.w42-tabular, .w42-island-fps, .w42-cc-slider-val,
+.w42-springboard-badge, .w42-telemetry-metric {
+  font-variant-numeric: tabular-nums;
+}
+
+.w42-glass, .w42-control-center, .w42-stage-card,
+.w42-spotlight-modal, .w42-app-telemetry-bar {
+  background: var(--w42-glass-bg);
+  -webkit-backdrop-filter: var(--w42-glass-blur);
+  backdrop-filter: var(--w42-glass-blur);
+  border: 1px solid var(--w42-border);
+  box-shadow: var(--w42-specular-top), var(--w42-specular-rim), var(--w42-shadow-ambient);
+}
+
+/* 2. Dynamic Island — Centered Morphing Top-Bar Telemetry Pill (24px compact) */
+.w42-dynamic-island {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 24px;
+  min-width: 168px;
+  max-width: 360px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(10, 13, 20, 0.86);
+  -webkit-backdrop-filter: var(--w42-glass-blur);
+  backdrop-filter: var(--w42-glass-blur);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: var(--w42-specular-top), var(--w42-shadow-pill);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  z-index: 9100;
+  transition: min-width 240ms var(--w42-ease-spring), padding 240ms var(--w42-ease-spring),
+    background-color 180ms ease, border-color 180ms ease, transform 220ms var(--w42-ease-spring);
+}
+
+.w42-dynamic-island:hover,
+.w42-dynamic-island.is-expanded,
+.w42-dynamic-island[data-expanded="true"] {
+  min-width: 248px;
+  max-width: 420px;
+  padding: 0 15px;
+  background: rgba(16, 20, 30, 0.92);
+  border-color: var(--w42-border-strong);
+  transform: scale(1.02);
+}
+
+.w42-island-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--w42-emerald); box-shadow: 0 0 8px rgba(52, 211, 153, 0.72); }
+.w42-island-dot.is-warn { background: var(--w42-amber); box-shadow: 0 0 8px rgba(251, 191, 36, 0.72); }
+.w42-island-label { color: var(--w42-text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.w42-island-fps { color: var(--w42-emerald); font-size: 10.5px; font-weight: 600; }
+.w42-island-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(94, 160, 255, 0.16);
+  border: 1px solid rgba(94, 160, 255, 0.34);
+  color: #b7d7ff;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* 3. Control Center — Top-Right Frosted Liquid Glass Popover (z-index: 9500) */
+.w42-control-center {
+  position: fixed;
+  top: 44px;
+  right: 12px;
+  width: 328px;
+  padding: 14px;
+  border-radius: 22px;
+  z-index: 9500;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px) scale(0.97);
+  transform-origin: top right;
+  transition: opacity 180ms ease, transform 240ms var(--w42-ease-spring);
+}
+
+.w42-control-center.is-open,
+.w42-control-center[data-open="true"] { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
+.w42-cc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+.w42-cc-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  background: var(--w42-glass-tile);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: var(--w42-text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.w42-cc-tile:hover { background: var(--w42-glass-tile-hover); border-color: var(--w42-border-strong); }
+.w42-cc-tile.is-active {
+  background: rgba(94, 160, 255, 0.22);
+  border-color: rgba(94, 160, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 4px 14px var(--w42-accent-glow);
+}
+
+.w42-cc-tile-icon { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: rgba(255, 255, 255, 0.12); font-size: 13px; }
+.w42-cc-tile.is-active .w42-cc-tile-icon { background: var(--w42-accent); color: #09111f; }
+.w42-cc-tile-title { display: block; font-size: 12px; font-weight: 600; line-height: 1.2; }
+.w42-cc-tile-sub { display: block; font-size: 10.5px; color: var(--w42-text-secondary); }
+
+.w42-cc-focus-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: var(--w42-glass-tile);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.w42-cc-focus-pill.is-active { background: rgba(139, 92, 246, 0.24); border-color: rgba(167, 139, 250, 0.48); }
+.w42-cc-slider-group { display: flex; flex-direction: column; gap: 8px; padding: 11px 12px; border-radius: 15px; background: var(--w42-glass-tile); border: 1px solid rgba(255, 255, 255, 0.1); }
+.w42-cc-slider-row { display: grid; grid-template-columns: 74px 1fr 34px; align-items: center; gap: 8px; font-size: 11.5px; color: var(--w42-text-secondary); }
+.w42-cc-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+
+.w42-cc-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #f8fafc; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.42); }
+.w42-cc-slider-val { text-align: right; font-size: 11px; font-weight: 600; color: var(--w42-text-primary); }
+.w42-cc-mode-toggle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: rgba(8, 11, 18, 0.56); border: 1px solid rgba(255, 255, 255, 0.1); }
+.w42-cc-mode-btn { padding: 7px 10px; border: none; border-radius: 10px; background: transparent; color: var(--w42-text-secondary); font-size: 11.5px; font-weight: 600; cursor: pointer; transition: background-color 160ms ease, color 160ms ease; }
+.w42-cc-mode-btn.is-active { background: linear-gradient(180deg, rgba(94, 160, 255, 0.34), rgba(94, 160, 255, 0.18)); color: var(--w42-text-primary); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24); }
+
+/* 4. Stage Manager — Left-Edge Thumbnail Strip (84px wide, clears 36px bar & 92px dock) */
+.w42-stage-strip {
+  position: fixed;
+  top: 44px;
+  bottom: 100px;
+  left: 10px;
+  width: 84px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  z-index: 500;
+  perspective: 680px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.w42-stage-strip::-webkit-scrollbar { display: none; }
+
+.w42-stage-card {
+  width: 72px;
+  height: 54px;
+  padding: 5px;
+  border-radius: 12px;
+  box-shadow: var(--w42-specular-top), 0 10px 22px rgba(2, 6, 16, 0.42);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  transform: rotateY(10deg);
+  transform-origin: left center;
+  transition: transform 220ms var(--w42-ease-spring), border-color 160ms ease, background-color 160ms ease;
+}
+
+.w42-stage-card:hover,
+.w42-stage-card.is-active {
+  transform: rotateY(0deg) translateX(4px) scale(1.05);
+  background: var(--w42-glass-bg-hover);
+  border-color: var(--w42-border-strong);
+  box-shadow: var(--w42-specular-top), 0 14px 28px rgba(2, 6, 16, 0.56);
+}
+
+.w42-stage-thumb { width: 100%; height: 28px; border-radius: 6px; background: linear-gradient(135deg, rgba(94, 160, 255, 0.22), rgba(20, 26, 40, 0.85)); border: 1px solid rgba(255, 255, 255, 0.08); }
+.w42-stage-label { font-size: 9.5px; font-weight: 600; color: var(--w42-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 5. Spotlight Overlay & Modal — Centered Glass Search (z-index: 9800) */
+.w42-spotlight-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9800;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 15vh;
+  background: rgba(5, 8, 14, 0.44);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.w42-spotlight-overlay.is-open,
+.w42-spotlight-overlay[data-open="true"] { opacity: 1; pointer-events: auto; }
+
+.w42-spotlight-modal {
+  width: min(640px, calc(100vw - 48px));
+  border-radius: 20px;
+  background: rgba(16, 20, 30, 0.82);
+  border-color: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  transform: translateY(-10px) scale(0.98);
+  transition: transform 220ms var(--w42-ease-spring);
+}
+
+.w42-spotlight-overlay.is-open .w42-spotlight-modal,
+.w42-spotlight-overlay[data-open="true"] .w42-spotlight-modal { transform: translateY(0) scale(1); }
+.w42-spotlight-input-row { display: flex; align-items: center; gap: 12px; padding: 15px 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.w42-spotlight-input { flex: 1; border: none; outline: none; background: transparent; color: var(--w42-text-primary); font: 500 16px/1.3 inherit; }
+.w42-spotlight-input::placeholder { color: var(--w42-text-muted); }
+.w42-spotlight-results { max-height: 340px; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+
+.w42-spotlight-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-size: 13px;
+  color: var(--w42-text-secondary);
+  cursor: pointer;
+  transition: background-color 90ms ease, color 90ms ease;
+}
+
+.w42-spotlight-item:hover,
+.w42-spotlight-item.is-selected,
+.w42-spotlight-item[aria-selected="true"],
+.w42-spotlight-item:focus-visible {
+  background: rgba(94, 160, 255, 0.24);
+  color: var(--w42-text-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  outline: none;
+}
+
+.w42-spotlight-kbd { padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); font-size: 10.5px; color: var(--w42-text-muted); }
+
+/* 6. SpringBoard Badges & Hi-DPI App Telemetry Bars */
+.w42-springboard-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff5f6d, #e11d48);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 10px rgba(225, 29, 72, 0.45);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.w42-springboard-badge.is-folder {
+  background: rgba(16, 20, 30, 0.78);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: var(--w42-specular-top), 0 4px 12px rgba(2, 6, 16, 0.42);
+  color: var(--w42-text-primary);
+}
+
+.w42-app-telemetry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(16, 20, 30, 0.68);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: var(--w42-specular-top);
+  font-size: 11.5px;
+  color: var(--w42-text-secondary);
+}
+
+.w42-telemetry-group { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.w42-telemetry-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); }
+.w42-telemetry-metric { color: var(--w42-text-primary); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .w42-dynamic-island, .w42-control-center, .w42-stage-card, .w42-spotlight-overlay, .w42-spotlight-modal { transition: none; }
+}

@@ -67,6 +67,11 @@
 #include "kira_ipa.h"
 #include "kira_ios_sandbox.h"
 #include "kira_ios_uikit_bridge.h"
+#include "kira_t3_run_wiring.h"
+#include "kira_t3_w42_wiring.h"
+#include "kira_dyld_cache.h"
+#include "kira_shimdb.h"
+#include "kira_binderbox.h"
 #include "kira_abi_contract.h"
 
 #ifndef SECCOMP_SET_MODE_FILTER
@@ -7199,6 +7204,21 @@ int main(int argc, char **argv) {
         return run_w32_selftest() == 0 ? 0 : 1;
     }
 
+    if (strcmp(argv[1], "--w42-selftest") == 0) {
+        return kira_run_w42_selftest() == 0 ? 0 : 1;
+    }
+
+    if (strcmp(argv[1], "--w42-status") == 0) {
+        char jbuf[512];
+        int rc = kira_run_w42_status_json(jbuf, sizeof(jbuf));
+        if (rc != 0) {
+            fprintf(stderr, "[kira-run] --w42-status FAIL (rc=%d)\n", rc);
+            return 1;
+        }
+        printf("%s\n", jbuf);
+        return 0;
+    }
+
     if (strcmp(argv[1], "--jobring-selftest") == 0) {
         int jrc = kira_jobring_selftest();
         if (jrc == 0) {
@@ -7354,10 +7374,26 @@ int main(int argc, char **argv) {
         int w33_uikit_rc = kira_ios_uikit_bridge_selftest();
         int w33_rc = (w33_plist_rc == 0 && w33_bundle_rc == 0 && w33_darwin_rc == 0 &&
                       w33_metal_rc == 0 && w33_ipa_rc == 0 && w33_ios_sb_rc == 0 && w33_uikit_rc == 0) ? 0 : -1;
-        printf("[kira-run] RFC-W33-T3 Apple/Darwin/Metal-VK/iOS selftest (plist=%d bundle=%d darwin=%d metal_vk=%d ipa=%d ios_sb=%d): %s (rc=%d)\n",
-               w33_plist_rc, w33_bundle_rc, w33_darwin_rc, w33_metal_rc, w33_ipa_rc, w33_ios_sb_rc,
+        printf("[kira-run] RFC-W33-T3 Apple/Darwin/Metal-VK/iOS selftest (plist=%d bundle=%d darwin=%d metal_vk=%d ipa=%d ios_sb=%d uikit=%d): %s (rc=%d)\n",
+               w33_plist_rc, w33_bundle_rc, w33_darwin_rc, w33_metal_rc, w33_ipa_rc, w33_ios_sb_rc, w33_uikit_rc,
                w33_rc == 0 ? "PASS" : "FAIL", w33_rc);
         if (w33_rc != 0) return 1;
+
+        int w39_t3_rc = kira_run_w39_selftest();
+        printf("[kira-run] RFC-W39-T3 Universal/Apple/Android16K selftest: %s (rc=%d)\n",
+               w39_t3_rc == 0 ? "PASS" : "FAIL", w39_t3_rc);
+        if (w39_t3_rc != 0) return 1;
+        int w42_t3_rc = kira_run_w42_selftest();
+        printf("[kira-run] RFC-W42-T3 Universal/Apple-Dyld4/Android16K/MicroVM selftest: %s (rc=%d)\n",
+               w42_t3_rc == 0 ? "PASS" : "FAIL", w42_t3_rc);
+        if (w42_t3_rc != 0) return 1;
+        int dyld_rc = kira_dyld_cache_selftest();
+        int shim_rc = kira_shimdb_selftest();
+        int bbox_rc = kira_binderbox_selftest();
+        int rt34_rc = (dyld_rc == 0 && shim_rc == 0 && bbox_rc == 0) ? 0 : -1;
+        printf("[kira-run] Universal Runtime selftest (dyld_cache=%d shimdb=%d binderbox=%d): %s (rc=%d)\n",
+               dyld_rc, shim_rc, bbox_rc, rt34_rc == 0 ? "PASS" : "FAIL", rt34_rc);
+        if (rt34_rc != 0) return 1;
 
         int gm_dc_rc = selftest_gamemode_renderer_and_suspend();
         printf("[kira-run] Low-RAM Dual-Core GameMode selftest (renderer auto/dxvk/wined3d + SIGSTOP/SIGCONT PID guard): %s (rc=%d)\n",

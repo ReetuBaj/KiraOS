@@ -1675,6 +1675,131 @@ const HUB_STYLES = `
   border-color: rgba(15, 23, 42, 0.16);
   color: rgba(15, 23, 42, 0.94);
 }
+
+/* Wave 39: SpringBoard Category Filter Pills & Crisp Card Hover/Active Polish */
+.kira-hub-cat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+}
+
+.kira-hub-cat-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.78);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.kira-hub-cat-pill:hover {
+  color: #f8fafc;
+  background: rgba(148, 163, 184, 0.16);
+  transform: translateY(-1px);
+}
+
+.kira-hub-cat-pill:active {
+  transform: translateY(0) scale(0.965);
+}
+
+.kira-hub-cat-pill:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.kira-hub-cat-pill.is-active {
+  color: #f8fafc;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(99, 102, 241, 0.26));
+  border-color: rgba(56, 189, 248, 0.52);
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.kira-springboard-tile {
+  position: relative;
+  overflow: hidden;
+  will-change: transform, box-shadow, border-color;
+  transition:
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.kira-springboard-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 44%);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.kira-springboard-tile:hover {
+  transform: translateY(-4px) scale(1.016);
+  border-color: var(--card-accent-border, rgba(56, 189, 248, 0.55));
+  box-shadow:
+    0 14px 30px rgba(2, 6, 23, 0.34),
+    0 0 0 1px var(--card-accent-soft, rgba(56, 189, 248, 0.18)),
+    0 0 22px var(--card-glow, rgba(56, 189, 248, 0.18));
+}
+
+.kira-springboard-tile:hover::after {
+  opacity: 1;
+}
+
+.kira-springboard-tile:active {
+  transform: translateY(0) scale(0.978);
+  transition-duration: 90ms;
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.26);
+}
+
+.kira-springboard-tile:focus-visible {
+  outline: 2px solid var(--card-accent, #38bdf8);
+  outline-offset: 2px;
+}
+
+:root[data-theme="daylight"] .kira-hub-cat-pills {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+:root[data-theme="daylight"] .kira-hub-cat-pill {
+  color: rgba(15, 23, 42, 0.74);
+}
+
+:root[data-theme="daylight"] .kira-hub-cat-pill:hover {
+  color: rgba(15, 23, 42, 0.96);
+  background: rgba(15, 23, 42, 0.07);
+}
+
+:root[data-theme="daylight"] .kira-hub-cat-pill.is-active {
+  color: #0369a1;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(99, 102, 241, 0.14));
+  border-color: rgba(2, 132, 199, 0.42);
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.14);
+}
 `;
 
 /** Clean inline SVG icons (20x20 stroke-based, crisp on HiDPI) */
@@ -1767,6 +1892,22 @@ const ICONS = {
 };
 
 const ECOSYSTEM_FILTERS = ['All', 'macOS', 'iOS', 'Windows', 'Android', 'Linux', 'PWA'];
+const SPRINGBOARD_CATEGORIES = ['All', 'System', 'AI & Dev', 'Gaming', 'Media'];
+const SPRINGBOARD_CATEGORY_MAP = Object.freeze({
+  macos: 'AI & Dev',
+  ios: 'Media',
+  gaming: 'Gaming',
+  android: 'Media',
+  store: 'Media',
+  web: 'AI & Dev',
+  ai: 'AI & Dev',
+  supervisor: 'System',
+});
+
+function getSpringBoardCategory(card) {
+  if (!card || typeof card !== 'object') return 'System';
+  return SPRINGBOARD_CATEGORY_MAP[card.id] || 'System';
+}
 
 const RUNTIME_CARDS = [
   {
@@ -3634,8 +3775,49 @@ export function createHubApp(api, onNotify) {
   filterPillsWrap.setAttribute('aria-label', 'Filter apps by ecosystem');
 
   let activeEcosystem = 'All';
+  let activeSpringBoardCategory = 'All';
   let searchQuery = '';
   const filterButtons = new Map();
+  const categoryButtons = new Map();
+
+  const categoryPillsWrap = document.createElement('div');
+  categoryPillsWrap.className = 'kira-hub-cat-pills';
+  categoryPillsWrap.setAttribute('role', 'tablist');
+  categoryPillsWrap.setAttribute('aria-label', 'Filter apps by SpringBoard category');
+  categoryPillsWrap.setAttribute('data-control', 'springboard-category-pills');
+
+  for (const cat of SPRINGBOARD_CATEGORIES) {
+    const catCount =
+      cat === 'All'
+        ? RUNTIME_CARDS.length
+        : RUNTIME_CARDS.filter((c) => getSpringBoardCategory(c) === cat).length;
+
+    const catPill = document.createElement('button');
+    catPill.type = 'button';
+    catPill.className = cat === 'All' ? 'kira-hub-cat-pill is-active' : 'kira-hub-cat-pill';
+    catPill.dataset.springboardCategory = cat;
+    catPill.setAttribute('role', 'tab');
+    catPill.setAttribute('aria-selected', cat === 'All' ? 'true' : 'false');
+
+    const catLabel = document.createElement('span');
+    catLabel.textContent = cat;
+    const catCountSpan = document.createElement('span');
+    catCountSpan.className = 'kira-hub-filter-count';
+    catCountSpan.textContent = String(catCount);
+    catPill.append(catLabel, catCountSpan);
+
+    catPill.addEventListener('click', () => {
+      activeSpringBoardCategory = cat;
+      for (const [k, btnEl] of categoryButtons.entries()) {
+        const selected = k === cat;
+        btnEl.classList.toggle('is-active', selected);
+        btnEl.setAttribute('aria-selected', selected ? 'true' : 'false');
+      }
+      applyFilter();
+    });
+    categoryButtons.set(cat, catPill);
+    categoryPillsWrap.appendChild(catPill);
+  }
 
   for (const eco of ECOSYSTEM_FILTERS) {
     const count =
@@ -3689,7 +3871,7 @@ export function createHubApp(api, onNotify) {
   });
 
   searchWrap.append(searchIcon, searchInput);
-  toolbar.append(filterPillsWrap, searchWrap);
+  toolbar.append(categoryPillsWrap, filterPillsWrap, searchWrap);
 
   // --- iOS SpringBoard + macOS Launchpad Squircle App Grid ---
   const grid = document.createElement('section');
@@ -3720,6 +3902,7 @@ export function createHubApp(api, onNotify) {
     btn.dataset.runtimeId = card.id;
     btn.dataset.ecosystem = card.ecosystem;
     btn.dataset.category = card.category;
+    btn.dataset.springboardCategory = getSpringBoardCategory(card);
     btn.dataset.target = card.target;
     btn.style.setProperty('--card-accent', card.accent);
     btn.style.setProperty('--card-accent-soft', card.accentSoft);
@@ -3808,9 +3991,11 @@ export function createHubApp(api, onNotify) {
       const el = cardElements.get(card.id);
       if (!el) continue;
       const matchesEco = activeEcosystem === 'All' || card.ecosystem === activeEcosystem;
-      const haystack = `${card.title} ${card.ecosystem} ${card.target} ${card.runtimeBadge} ${card.isolationTier} ${card.subtitle} ${card.packaging} ${card.description}`.toLowerCase();
+      const sbCat = getSpringBoardCategory(card);
+      const matchesCat = activeSpringBoardCategory === 'All' || sbCat === activeSpringBoardCategory;
+      const haystack = `${card.title} ${card.ecosystem} ${sbCat} ${card.target} ${card.runtimeBadge} ${card.isolationTier} ${card.subtitle} ${card.packaging} ${card.description}`.toLowerCase();
       const matchesSearch = !searchQuery || haystack.includes(searchQuery);
-      const visible = matchesEco && matchesSearch;
+      const visible = matchesEco && matchesCat && matchesSearch;
       el.hidden = !visible;
       if (visible) visibleCount += 1;
     }

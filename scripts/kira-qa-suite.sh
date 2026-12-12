@@ -97,7 +97,7 @@ for t in "$ROOT_DIR"/tests/*/test_*.c "$ROOT_DIR"/tests/test_*.c; do
             extra_srcs="'$ROOT_DIR/src/ai/kira_rag_index.c'"
         elif [[ "$base" == "test_ifc" ]]; then
             extra_srcs="'$ROOT_DIR/src/common/kira_ambient_drop.c' '$ROOT_DIR/src/common/kira_crypto.c'"
-        elif [[ "$base" == "test_quorum_probe" || "$base" == "test_lease_seal" || "$base" == "test_mglru_psi" || "$base" == "test_worm_ratchet" || "$base" == "test_skill_cfi" ]]; then
+        elif [[ "$base" == "test_quorum_probe" || "$base" == "test_lease_seal" || "$base" == "test_mglru_psi" || "$base" == "test_worm_ratchet" || "$base" == "test_skill_cfi" || "$base" == "test_lora_mux" ]]; then
             extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c'"
         elif [[ "$base" == "test_undo_wal" ]]; then
             extra_srcs="'$ROOT_DIR/src/common/kira_ambient_drop.c' '$ROOT_DIR/src/common/kira_crypto.c'"
@@ -109,6 +109,14 @@ for t in "$ROOT_DIR"/tests/*/test_*.c "$ROOT_DIR"/tests/test_*.c; do
             extra_srcs="'$ROOT_DIR/src/pkg/kira_lz4.c' '$ROOT_DIR/src/common/kira_crypto.c'"
         elif [[ "$base" == "test_wayland_screencopy" ]]; then
             extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c' '$ROOT_DIR/src/compositor/kira_wl_fifo_lock.c'"
+        elif [[ "$base" == "test_barge_ux" ]]; then
+            extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c'"
+        elif [[ "$base" == "test_prov_gate" ]]; then
+            extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c' '$ROOT_DIR/src/common/kira_ed25519.c'"
+        elif [[ "$base" == "test_miniboot" || "$base" == "test_mach_cap" ]]; then
+            extra_srcs="'$ROOT_DIR/src/common/kira_crypto.c'"
+        elif [[ "$base" == "test_cancelq" ]]; then
+            extra_srcs="'$ROOT_DIR/src/common/kira_rundown.c'"
         fi
         run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$src' $extra_srcs '$t' -lm -o '$bin' && '$bin'"
     elif [[ "$base" == "test_tpm2_pcr11" ]]; then
@@ -147,8 +155,16 @@ for t in "$ROOT_DIR"/tests/*/test_*.c "$ROOT_DIR"/tests/test_*.c; do
         run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/apple/kira_darwin_abi.c' '$ROOT_DIR/src/runtime/apple/kira_metal_vk.c' '$t' -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w33_ios_runtime" ]]; then
         run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/apple/kira_ipa.c' '$ROOT_DIR/src/runtime/apple/kira_ios_sandbox.c' '$t' -o '$bin' && '$bin'"
+    elif [[ "$base" == "test_w41_t1_e2e" ]]; then
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/init/kira_apfs_clone.c' '$ROOT_DIR/src/init/kira_sip_gate.c' '$ROOT_DIR/src/init/kira_springboard.c' '$ROOT_DIR/src/init/kira_darling_mach.c' '$ROOT_DIR/src/init/kira_wait_graph.c' '$ROOT_DIR/src/init/kira_task_coalition.c' '$ROOT_DIR/src/init/kira_net_policy_fd.c' '$ROOT_DIR/src/pkg/kira_trust_chain.c' '$ROOT_DIR/src/init/kira_boot_order_dag.c' '$ROOT_DIR/src/init/kira_w41_t1_init_bridge.c' '$ROOT_DIR/src/ctl/kira_w41_t1_ctl_bridge.c' '$t' -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w33_uikit_and_e2e" ]]; then
         run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/apple/kira_ios_uikit_bridge.c' '$ROOT_DIR/src/runtime/apple/kira_plist.c' '$ROOT_DIR/src/runtime/apple/kira_ios_sandbox.c' '$ROOT_DIR/src/runtime/apple/kira_metal_vk.c' '$ROOT_DIR/src/runtime/apple/kira_darwin_abi.c' '$t' -o '$bin' && '$bin'"
+    elif [[ "$base" == "test_w42_t3_abi_apple" ]]; then
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -D_FORTIFY_SOURCE=3 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/abi/kira_abins.c' '$ROOT_DIR/src/runtime/abi/kira_fault_bridge.c' '$ROOT_DIR/src/runtime/apple/kira_dyld4_fixups.c' '$t' -o '$bin' && '$bin'"
+    elif [[ "$base" == "test_w42_t3_io_android_vm" ]]; then
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -D_FORTIFY_SOURCE=3 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/io/kira_uring_netpipe.c' '$ROOT_DIR/src/runtime/android/kira_waydroid_art.c' '$ROOT_DIR/src/runtime/vm/kira_cros_mvm.c' '$t' -o '$bin' && '$bin'"
+    elif [[ "$base" == "test_w42_t4_ai_stack" ]]; then
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -D_FORTIFY_SOURCE=3 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/ai/kira_w42_capgate.c' '$ROOT_DIR/src/ai/kira_w42_stream_ux.c' '$ROOT_DIR/src/ai/kira_w42_graph_bm25.c' '$ROOT_DIR/src/ai/kira_w42_bitpack158.c' '$t' -o '$bin' && '$bin'"
     else
         run_check "intg:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$t' -lm -o '$bin' && '$bin'"
     fi

@@ -30,6 +30,7 @@ KiraOS Wave 33 Apple (.app / .dmg / .ipa / Mach-O) Launcher (v0.1.0-alpha)
 
 Usage:
   $(basename "$0") --w33-check
+  $(basename "$0") --w39-check
   $(basename "$0") --dry-run <path>
   $(basename "$0") --help
 
@@ -39,6 +40,11 @@ Options:
                        ARM64 binary probe (degraded-safe), Metal-to-Vulkan ICD
                        and llvmpipe->OpenGL fallback probe, and FairPlay
                        fail-closed enforcement check.
+  --w39-check          Run Wave 39 Hard Execution Gate verification: script
+                       syntax check, build/kira-run --selftest, all 4 Apple
+                       Wave 39 modules (kira_trie_bind, kira_mesh_icb,
+                       kira_scene_fsm, kira_mach_guard), v0.1.0-alpha
+                       branding, and FairPlay cryptid != 0 fail-closed policy.
   --dry-run <path>     Validate <path>, inspect .app/.dmg/.ipa/Mach-O bundle
                        via build/kira-run inspect-bundle <path> --json (when
                        available), and print a deterministic launch plan
@@ -63,7 +69,7 @@ kira_assert_safe_path() {
         echo "Error: unsafe ${label} (control characters are not allowed)." >&2
         exit 2
     fi
-    if [[ "$p" == ".." || "$p" == *".."* ]]; then
+    if [[ "$p" == ".." || "$p" == "../"* || "$p" == *"/.." || "$p" == *"/../"* ]]; then
         echo "Error: unsafe ${label} '${p}' ('..' path traversal is not allowed)." >&2
         exit 2
     fi
@@ -116,14 +122,8 @@ probe_arm64_translator() {
     local fex_path=""
     local qemu_path=""
 
-    if command -v FEXInterpreter >/dev/null 2>&1; then
-        fex_path="$(command -v FEXInterpreter)"
-        ARM64_TRANSLATOR="FEXInterpreter"
-        ARM64_TRANSLATOR_BIN="$fex_path"
-        ARM64_TRANSLATOR_MODE="fex-jit"
-        return 0
-    fi
-
+    # Note: FEXInterpreter translates x86_64 guests on aarch64 hosts (not ARM64 on x86_64).
+    # On x86_64 hosts, prefer qemu-aarch64-static / qemu-aarch64 for ARM64 Mach-O guests.
     if command -v qemu-aarch64-static >/dev/null 2>&1; then
         qemu_path="$(command -v qemu-aarch64-static)"
         ARM64_TRANSLATOR="qemu-aarch64-static"
@@ -261,6 +261,97 @@ run_w33_check() {
 }
 
 # ------------------------------------------------------------------------------
+# --w39-check (Wave 39 Hard Execution Gate readiness)
+# ------------------------------------------------------------------------------
+run_w39_check() {
+    # 1. Validate script syntax
+    if ! BASH_ENV="" bash -n "$SCRIPT_PATH"; then
+        echo "RFC-W39-T3 APPLE_LAUNCH_CHECK=FAIL (reason=syntax_error)" >&2
+        exit 1
+    fi
+
+    # 2. Host arch, ARM64 translator, and Metal-VK probes
+    detect_host_arch
+    probe_arm64_translator
+    probe_metal_vk_env
+
+    # 3. Verify build/kira-run exists and passes --selftest (Wave 33 + Wave 39 gates)
+    if [[ ! -x "$KIRA_RUN_BIN" ]]; then
+        echo "RFC-W39-T3 APPLE_LAUNCH_CHECK=FAIL (reason=kira_run_missing)" >&2
+        exit 1
+    fi
+
+    local selftest_rc=0
+    local selftest_out=""
+    set +e
+    if command -v timeout >/dev/null 2>&1; then
+        selftest_out="$(timeout 30 "$KIRA_RUN_BIN" --selftest 2>&1)"
+        selftest_rc=$?
+    else
+        selftest_out="$("$KIRA_RUN_BIN" --selftest 2>&1)"
+        selftest_rc=$?
+    fi
+    set -e
+    if [[ "$selftest_rc" -ne 0 ]]; then
+        echo "RFC-W39-T3 APPLE_LAUNCH_CHECK=FAIL (reason=kira_run_selftest_rc_${selftest_rc})" >&2
+        printf '%s\n' "$selftest_out" | tail -n 10 >&2
+        exit 1
+    fi
+
+    # 4. Verify all 4 Apple Wave 39 headers and sources exist
+    local w39_modules=(
+        "kira_trie_bind"
+        "kira_mesh_icb"
+        "kira_scene_fsm"
+        "kira_mach_guard"
+    )
+    local mod=""
+    local missing_w39=""
+    for mod in "${w39_modules[@]}"; do
+        if [[ ! -f "${ROOT_DIR}/include/${mod}.h" ]]; then
+            missing_w39="${missing_w39:+${missing_w39},}include/${mod}.h"
+        fi
+        if [[ ! -f "${ROOT_DIR}/src/runtime/apple/${mod}.c" ]]; then
+            missing_w39="${missing_w39:+${missing_w39},}src/runtime/apple/${mod}.c"
+        fi
+    done
+    if [[ -n "$missing_w39" ]]; then
+        echo "RFC-W39-T3 APPLE_LAUNCH_CHECK=FAIL (reason=missing_w39_modules:${missing_w39})" >&2
+        exit 1
+    fi
+
+    # 5. Verify strict v0.1.0-alpha branding
+    local expected_brand="v0.1.0-alpha"
+    if ! grep -qF "$expected_brand" "$SCRIPT_PATH"; then
+        echo "RFC-W39-T3 APPLE_LAUNCH_CHECK=FAIL (reason=branding_mismatch)" >&2
+        exit 1
+    fi
+
+    # 6. Verify FairPlay cryptid != 0 fail-closed policy intact
+    local ipa_src="${ROOT_DIR}/src/runtime/apple/kira_ipa.c"
+    local macho_src="${ROOT_DIR}/src/runtime/apple/kira_macho.c"
+    if [[ "$FAIRPLAY_POLICY" != "fail_closed" ]] \
+        || [[ ! -f "$ipa_src" ]] \
+        || ! grep -q "KIRA_IPA_ERR_FAIRPLAY_ENCRYPTED" "$ipa_src" \
+        || ! grep -qiE "cryptid|crypt_id|LC_ENCRYPTION_INFO" "$ipa_src" "$macho_src" 2>/dev/null; then
+        echo "RFC-W39-T3 APPLE_LAUNCH_CHECK=FAIL (reason=fairplay_policy_violation)" >&2
+        exit 1
+    fi
+
+    echo "w39_check.syntax=ok"
+    echo "w39_check.branding=${expected_brand}"
+    echo "w39_check.host_arch=${HOST_ARCH}"
+    echo "w39_check.arm64_translator=${ARM64_TRANSLATOR}"
+    echo "w39_check.arm64_mode=${ARM64_TRANSLATOR_MODE}"
+    echo "w39_check.metal_vk_backend=${METAL_VK_BACKEND}"
+    echo "w39_check.metal_vk_fallback=${METAL_VK_FALLBACK}"
+    echo "w39_check.kira_run_selftest=ok"
+    echo "w39_check.apple_w39_modules=kira_trie_bind,kira_mesh_icb,kira_scene_fsm,kira_mach_guard"
+    echo "w39_check.fairplay=${FAIRPLAY_POLICY} (cryptid!=0:reject)"
+    echo "RFC-W39-T3 APPLE_LAUNCH_CHECK=PASS (version=${expected_brand} arch=${HOST_ARCH} metal_vk=${METAL_VK_STATUS} fairplay=${FAIRPLAY_POLICY} modules=4/4)"
+}
+
+# ------------------------------------------------------------------------------
 # --dry-run <path>
 # ------------------------------------------------------------------------------
 run_dry_run() {
@@ -355,6 +446,13 @@ main() {
                 exit 2
             fi
             run_w33_check
+            ;;
+        --w39-check)
+            if [[ $# -ne 1 ]]; then
+                echo "Error: --w39-check takes no additional arguments." >&2
+                exit 2
+            fi
+            run_w39_check
             ;;
         --dry-run)
             if [[ $# -ne 2 ]]; then

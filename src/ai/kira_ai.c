@@ -45,7 +45,6 @@
 #include "kira_kvcache.h"
 #include "kira_sampler.h"
 #include "kira_search.h"
-#include "kira_gguf.h"
 #include "kira_gemm.h"
 #include "kira_rope.h"
 #include "kira_ssm_mamba.h"
@@ -60,6 +59,11 @@
 #include "kira_nls.h"
 #include "kira_undo_wal.h"
 #include "kira_loop_breaker.h"
+#include "kira_suffix_spec.h"
+#include "kira_xgram_mask.h"
+#include "kira_radix_sink_kv.h"
+#include "kira_t4_ai_wiring.h"
+#include "kira_t4_w42_wiring.h"
 #include "kira_spec_decode.h"
 #include "kira_arg_provenance.h"
 #include "kira_rag_index.h"
@@ -5880,6 +5884,17 @@ int main(int argc, char **argv) {
             return 1;
         }
 
+        if (kira_suffix_spec_selftest() != 0 ||
+            kira_xgram_mask_selftest() != 0 ||
+            kira_radix_sink_kv_selftest() != 0) {
+            fprintf(stderr, "[kira-ai] SELFTEST FAIL: suffix_spec/xgram_mask/radix_sink_kv\n");
+            return 1;
+        }
+        printf("[kira-ai] AI Cycle 12 selftest PASS (suffix_spec=ok xgram_mask=ok radix_sink_kv=ok)\n");
+        if (kira_t4_ai_w39_selftest() != 0) {
+            fprintf(stderr, "[kira-ai] SELFTEST FAIL: W39-T4 wiring\n");
+            return 1;
+        }
         printf("[kira-ai] SELFTEST PASS (GGUF v3 + KiraMCP v2 + JSON-RPC 2.0 + AF_UNIX daemon + inference kernels ready)\n");
         return 0;
     }
@@ -6020,8 +6035,23 @@ int main(int argc, char **argv) {
         return kira_ai_run_daemon(sock_path, max_reqs, false);
     }
 
+    if (argc >= 2 && strcmp(argv[1], "--w42-selftest") == 0) {
+        return kira_ai_w42_selftest() == 0 ? 0 : 1;
+    }
+
+    if (argc >= 2 && strcmp(argv[1], "--w42-status") == 0) {
+        char jbuf[512];
+        if (kira_ai_w42_status_json(jbuf, sizeof(jbuf)) != 0) {
+            fprintf(stderr, "[kira-ai] --w42-status FAIL\n");
+            return 1;
+        }
+        printf("%s\n", jbuf);
+        return 0;
+    }
+
     if (argc >= 3 && strcmp(argv[1], "--query") == 0) {
         char out[1536];
+        out[0] = '\0';
         kira_mcp_route(argv[2], out, sizeof(out));
         printf("%s\n", out);
         return 0;

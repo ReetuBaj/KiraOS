@@ -1855,3 +1855,159 @@ samp {
 }
 
 [data-reduced-motion="true"] * { transition: none !important; animation: none !important; }
+
+
+/* === KIRA_T2_SEQUOIA_TOKENS_START (v0.1.0-alpha) === */
+/* --------------------------------------------------------------------------
+   KiraOS v0.1.0-alpha — macOS Sequoia + iOS 18 + Aluminium-OS HiDPI Tokens
+   -------------------------------------------------------------------------- */
+:root {
+  /* Crisp 1920x1080 HiDPI Typography Stack */
+  --kira-font-stack: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif;
+  --font-sans: var(--kira-font-stack);
+
+  /* macOS Sequoia Frosted Glass Surface Variables */
+  --kira-glass-bg: rgba(18, 22, 34, 0.64);
+  --kira-glass-bg-elevated: rgba(24, 29, 44, 0.76);
+  --kira-glass-bg-hover: rgba(30, 36, 54, 0.74);
+  --kira-glass-border: rgba(255, 255, 255, 0.16);
+  --kira-glass-border-strong: rgba(255, 255, 255, 0.28);
+  --kira-glass-specular: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.20) 0%,
+    rgba(255, 255, 255, 0.05) 26%,
+    rgba(255, 255, 255, 0.00) 58%
+  );
+  --kira-glass-specular-rim:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --kira-glass-blur: blur(28px) saturate(180%);
+
+  /* iOS 18 Dynamic Island Tokens */
+  --kira-island-bg: rgba(8, 10, 16, 0.90);
+  --kira-island-bg-expanded: rgba(10, 13, 22, 0.95);
+  --kira-island-border: rgba(255, 255, 255, 0.18);
+  --kira-island-fg: #f8fafc;
+  --kira-island-sub-fg: rgba(203, 213, 225, 0.84);
+  --kira-island-live-dot: #34d399;
+  --kira-island-live-glow: rgba(52, 211, 153, 0.75);
+  --kira-island-privacy-mic: #fb923c;
+  --kira-island-privacy-cam: #34d399;
+  --kira-island-privacy-alert: #fb7185;
+  --kira-island-spring: cubic-bezier(0.22, 1.24, 0.36, 1);
+
+  /* Control Center Glass Popover Tokens */
+  --kira-cc-bg: rgba(16, 20, 34, 0.74);
+  --kira-cc-tile-bg: rgba(255, 255, 255, 0.07);
+  --kira-cc-tile-bg-hover: rgba(255, 255, 255, 0.12);
+  --kira-cc-tile-active-bg: rgba(124, 140, 255, 0.26);
+  --kira-cc-tile-active-border: rgba(165, 180, 252, 0.56);
+  --kira-cc-slider-track: rgba(255, 255, 255, 0.14);
+  --kira-cc-slider-fill: rgba(124, 140, 255, 0.92);
+
+  /* Stage Manager Left-Edge Rail Tokens */
+  --kira-stage-rail-width: 152px;
+  --kira-stage-thumb-bg: rgba(16, 21, 35, 0.76);
+  --kira-stage-thumb-hover: rgba(24, 31, 50, 0.88);
+  --kira-stage-thumb-border: rgba(255, 255, 255, 0.16);
+  --kira-stage-thumb-active: rgba(124, 140, 255, 0.65);
+
+  /* SpringBoard App Hub Glass Tokens */
+  --kira-sb-card-bg: rgba(18, 22, 36, 0.62);
+  --kira-sb-card-hover: rgba(28, 34, 54, 0.80);
+  --kira-sb-pill-bg: rgba(20, 25, 40, 0.72);
+  --kira-sb-pill-active-bg: rgba(124, 140, 255, 0.28);
+  --kira-sb-pill-active-border: rgba(165, 180, 252, 0.68);
+}
+
+:root[data-theme="obsidian"] {
+  --kira-glass-bg: rgba(18, 19, 24, 0.66);
+  --kira-glass-bg-elevated: rgba(24, 26, 32, 0.78);
+  --kira-glass-border: rgba(255, 255, 255, 0.14);
+}
+
+:root[data-theme="cobalt"] {
+  --kira-glass-bg: rgba(14, 23, 44, 0.64);
+  --kira-glass-bg-elevated: rgba(18, 30, 56, 0.76);
+  --kira-glass-border: rgba(191, 219, 254, 0.18);
+}
+
+:root[data-theme="daylight"] {
+  --kira-glass-bg: rgba(255, 255, 255, 0.66);
+  --kira-glass-bg-elevated: rgba(255, 255, 255, 0.82);
+  --kira-glass-bg-hover: rgba(255, 255, 255, 0.86);
+  --kira-glass-border: rgba(15, 23, 42, 0.13);
+  --kira-glass-border-strong: rgba(15, 23, 42, 0.24);
+  --kira-glass-specular: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.24) 26%,
+    rgba(255, 255, 255, 0.00) 58%
+  );
+  --kira-glass-specular-rim:
+    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    inset 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --kira-cc-bg: rgba(255, 255, 255, 0.76);
+  --kira-cc-tile-bg: rgba(15, 23, 42, 0.055);
+  --kira-cc-tile-bg-hover: rgba(15, 23, 42, 0.10);
+  --kira-cc-tile-active-bg: rgba(79, 70, 229, 0.16);
+  --kira-cc-tile-active-border: rgba(79, 70, 229, 0.48);
+  --kira-cc-slider-track: rgba(15, 23, 42, 0.12);
+  --kira-cc-slider-fill: rgba(79, 70, 229, 0.88);
+  --kira-stage-thumb-bg: rgba(255, 255, 255, 0.76);
+  --kira-stage-thumb-hover: rgba(255, 255, 255, 0.92);
+  --kira-stage-thumb-border: rgba(15, 23, 42, 0.14);
+  --kira-stage-thumb-active: rgba(79, 70, 229, 0.56);
+  --kira-sb-card-bg: rgba(255, 255, 255, 0.74);
+  --kira-sb-card-hover: rgba(255, 255, 255, 0.92);
+  --kira-sb-pill-bg: rgba(255, 255, 255, 0.80);
+  --kira-sb-pill-active-bg: rgba(79, 70, 229, 0.16);
+  --kira-sb-pill-active-border: rgba(79, 70, 229, 0.54);
+}
+
+:root[data-blur="low"],
+[data-blur="low"] {
+  --kira-glass-blur: blur(12px) saturate(145%);
+  --kira-glass-bg: rgba(18, 22, 34, 0.84);
+}
+
+:root[data-glass-opaque='true'],
+[data-glass-opaque='true'] {
+  --kira-glass-blur: none;
+  --kira-glass-bg: #161822;
+  --kira-glass-bg-elevated: #1b1e2a;
+  --kira-glass-border: #32374a;
+  --kira-glass-specular: none;
+  --kira-cc-bg: #161822;
+  --kira-stage-thumb-bg: #181c28;
+  --kira-sb-card-bg: #181c28;
+}
+
+:root[data-theme="daylight"][data-glass-opaque='true'] {
+  --kira-glass-bg: #f3f5fa;
+  --kira-glass-bg-elevated: #f8f9fc;
+  --kira-glass-border: #cbd5e1;
+  --kira-cc-bg: #f8f9fc;
+  --kira-stage-thumb-bg: #f3f5fa;
+  --kira-sb-card-bg: #f5f7fb;
+}
+
+:root[data-glass-guard="aaa"],
+[data-glass-guard="aaa"] {
+  --kira-glass-bg: rgba(10, 12, 20, 0.90);
+  --kira-glass-bg-elevated: rgba(12, 15, 24, 0.94);
+  --kira-glass-border: rgba(255, 255, 255, 0.30);
+  --kira-cc-bg: rgba(10, 13, 22, 0.94);
+  --kira-stage-thumb-bg: rgba(10, 13, 22, 0.92);
+  --kira-sb-card-bg: rgba(12, 15, 24, 0.92);
+}
+
+:root[data-theme="daylight"][data-glass-guard="aaa"] {
+  --kira-glass-bg: rgba(255, 255, 255, 0.94);
+  --kira-glass-bg-elevated: rgba(255, 255, 255, 0.97);
+  --kira-glass-border: rgba(15, 23, 42, 0.30);
+  --kira-cc-bg: rgba(255, 255, 255, 0.96);
+  --kira-stage-thumb-bg: rgba(255, 255, 255, 0.95);
+  --kira-sb-card-bg: rgba(255, 255, 255, 0.95);
+}
+/* === KIRA_T2_SEQUOIA_TOKENS_END === */

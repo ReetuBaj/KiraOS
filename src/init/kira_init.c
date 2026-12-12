@@ -50,6 +50,7 @@
 #include "kira_depfence.h"
 #include "kira_pnparb.h"
 #include "kira_seccomp_audit.h"
+#include "kira_t1_daemon_wiring.h"
 
 extern int kira_ota_commit_if_stable(const char *state_path,
                                      uint64_t uptime_sec,
@@ -3821,6 +3822,7 @@ static int kira_init_selftest(void) {
         printf("[kira-init] W27-T1 TRAINGUARD PASS (K5b)\n");
     }
 
+    if (kira_init_w39_selftest() != 0) { return 1; }
     return 0;
 }
 
