@@ -4386,6 +4386,42 @@ else
     fail "Check 96b: Wave 42 Team 4 live status/selftest or cap failed (rc=${w42_t4_st_rc} bytes=${w42_t4_bytes} json='${w42_t4_json}')"
 fi
 
+# Check 97a/97b: AI Agent Guides, Bundled Skills & Core Developer Docs Guard
+ai_guide_files=(
+    "AGENTS.md"
+    "GEMINI.md"
+    "CLAUDE.md"
+    ".github/copilot-instructions.md"
+    ".agents/skills/kiraos-development/SKILL.md"
+    ".agents/skills/kiraos-gstack-engineering/SKILL.md"
+)
+ai_guides_missing=0
+for _f in "${ai_guide_files[@]}"; do
+    [[ -s "$ROOT_DIR/$_f" ]] || ai_guides_missing=$((ai_guides_missing + 1))
+done
+if [[ "$ai_guides_missing" -eq 0 ]]; then
+    pass "Check 97a: AI agent onboarding guides & bundled skills present (6/6: AGENTS/GEMINI/CLAUDE/copilot + 2 SKILL.md)"
+else
+    fail "Check 97a: Missing AI agent onboarding guides or skills (missing=${ai_guides_missing}/6)"
+fi
+
+core_doc_files=(
+    "README.md"
+    "CONTRIBUTING.md"
+    "docs/DEVELOPER_GUIDE.md"
+    "docs/INSTALL_AND_GAMING_GUIDE.md"
+    "docs/architecture/ARCHITECTURE.md"
+)
+core_docs_missing=0
+for _f in "${core_doc_files[@]}"; do
+    [[ -s "$ROOT_DIR/$_f" ]] || core_docs_missing=$((core_docs_missing + 1))
+done
+if [[ "$core_docs_missing" -eq 0 ]]; then
+    pass "Check 97b: Core developer & user documentation present (5/5: README/CONTRIBUTING/DEVELOPER_GUIDE/INSTALL_AND_GAMING/ARCHITECTURE)"
+else
+    fail "Check 97b: Missing core developer documentation (missing=${core_docs_missing}/5)"
+fi
+
 # Summary
 # ------------------------------------------------------------------------------
 echo ""
