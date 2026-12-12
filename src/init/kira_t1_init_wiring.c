@@ -19,6 +19,7 @@ extern int kira_miniboot_selftest(void);
 extern int kira_cancelq_selftest(void);
 extern int kira_mach_cap_selftest(void);
 extern int kira_w41_t1_init_run_all(void);
+extern int kira_w45_t1_init_run_all(void);
 
 static int kira_init_verify_rundown_bridge(void) {
     kira_rundown_ref_t ref;
@@ -109,7 +110,15 @@ int kira_init_w39_selftest(void) {
         return -6;
     }
 
-    printf("[kira-init] W37+W39+W41-T1 WIRING PASS "
-           "(kira_rundown=ok kira_miniboot=ok kira_cancelq=ok kira_mach_cap=ok w41_t1=ok)\n");
+    rc = kira_w45_t1_init_run_all();
+    if (rc != 0) {
+        fprintf(stderr,
+                "[kira-init] SELFTEST FAIL: kira_w45_t1_init_run_all failed (rc=%d)\n",
+                rc);
+        return -7;
+    }
+
+    printf("[kira-init] W37+W39+W41+W45-T1 WIRING PASS "
+           "(kira_rundown=ok kira_miniboot=ok kira_cancelq=ok kira_mach_cap=ok w41_t1=ok w45_t1=ok)\n");
     return 0;
 }

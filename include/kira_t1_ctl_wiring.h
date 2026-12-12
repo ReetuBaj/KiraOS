@@ -20,6 +20,7 @@ extern "C" {
  */
 int kira_ctl_cmd_w39_status(int argc, char **argv);
 int kira_ctl_cmd_w41_status(int argc, char **argv);
+int kira_ctl_cmd_w45_status(int argc, char **argv);
 
 /*
  * Execute the deterministic Wave 37 + Wave 39 selftest bridge.

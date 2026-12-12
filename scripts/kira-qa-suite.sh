@@ -165,6 +165,19 @@ for t in "$ROOT_DIR"/tests/*/test_*.c "$ROOT_DIR"/tests/test_*.c; do
         run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -D_FORTIFY_SOURCE=3 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/runtime/io/kira_uring_netpipe.c' '$ROOT_DIR/src/runtime/android/kira_waydroid_art.c' '$ROOT_DIR/src/runtime/vm/kira_cros_mvm.c' '$t' -o '$bin' && '$bin'"
     elif [[ "$base" == "test_w42_t4_ai_stack" ]]; then
         run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -D_FORTIFY_SOURCE=3 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/ai/kira_w42_capgate.c' '$ROOT_DIR/src/ai/kira_w42_stream_ux.c' '$ROOT_DIR/src/ai/kira_w42_graph_bm25.c' '$ROOT_DIR/src/ai/kira_w42_bitpack158.c' '$t' -o '$bin' && '$bin'"
+    elif [[ "$base" == "test_wave45_t2_compositor" ]]; then
+      extra_srcs=(
+        "$ROOT_DIR/src/compositor/kira_w45_iosurface.c"
+        "$ROOT_DIR/src/compositor/kira_w45_coreaudio_hal.c"
+        "$ROOT_DIR/src/compositor/kira_w45_continuity.c"
+        "$ROOT_DIR/src/compositor/kira_w45_android_input.c"
+        "$ROOT_DIR/src/compositor/kira_w45_t2_bridge.c"
+        "$ROOT_DIR/src/compositor/kira_w45_render_polish.c"
+      )
+    elif [[ "$base" == "test_wave45_t4_ai_qa" || "$base" == "test_wave45_t4_ai_bench" ]]; then
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -D_FORTIFY_SOURCE=3 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/ai/kira_w45_mla_cache.c' '$ROOT_DIR/src/ai/kira_w45_mxfp4_kernels.c' '$ROOT_DIR/src/ai/kira_w45_camel_taint.c' '$ROOT_DIR/src/ai/kira_w45_apple_ai_mcp.c' '$ROOT_DIR/src/ai/kira_w45_t4_bridge.c' '$t' -lm -o '$bin' && '$bin'"
+    elif [[ "$base" == "test_wave45_t1_core_security" ]]; then
+        run_check "unit:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -D_FORTIFY_SOURCE=3 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$ROOT_DIR/src/init/kira_ios_ext_host.c' '$ROOT_DIR/src/init/kira_seclave_vault.c' '$ROOT_DIR/src/init/kira_firmware_recovery.c' '$ROOT_DIR/src/init/kira_tcc_audit.c' '$ROOT_DIR/src/init/kira_mach_voucher.c' '$ROOT_DIR/src/init/kira_linux7_landlock.c' '$ROOT_DIR/src/init/kira_w45_t1_init_bridge.c' '$ROOT_DIR/src/ctl/kira_w45_t1_ctl_bridge.c' '$t' -o '$bin' && '$bin'"
     else
         run_check "intg:tests/${base}.c" bash -c "cd '$ROOT_DIR' && gcc -std=c11 -O2 -Wall -Wextra -Werror -I'$ROOT_DIR/include' '$t' -lm -o '$bin' && '$bin'"
     fi

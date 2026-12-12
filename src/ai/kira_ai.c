@@ -64,6 +64,7 @@
 #include "kira_radix_sink_kv.h"
 #include "kira_t4_ai_wiring.h"
 #include "kira_t4_w42_wiring.h"
+#include "kira_w45_t4_bridge.h"
 #include "kira_spec_decode.h"
 #include "kira_arg_provenance.h"
 #include "kira_rag_index.h"
@@ -6043,6 +6044,20 @@ int main(int argc, char **argv) {
         char jbuf[512];
         if (kira_ai_w42_status_json(jbuf, sizeof(jbuf)) != 0) {
             fprintf(stderr, "[kira-ai] --w42-status FAIL\n");
+            return 1;
+        }
+        printf("%s\n", jbuf);
+        return 0;
+    }
+
+    if (argc >= 2 && strcmp(argv[1], "--w45-selftest") == 0) {
+        return kira_w45_t4_run_selftest() == 0 ? 0 : 1;
+    }
+
+    if (argc >= 2 && strcmp(argv[1], "--w45-status") == 0) {
+        char jbuf[512];
+        if (kira_w45_t4_status_json(jbuf, sizeof(jbuf)) != 0) {
+            fprintf(stderr, "[kira-ai] --w45-status FAIL\n");
             return 1;
         }
         printf("%s\n", jbuf);

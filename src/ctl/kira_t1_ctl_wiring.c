@@ -14,6 +14,8 @@
 extern int kira_mach_cap_selftest(void);
 extern int kira_w41_t1_ctl_run_all(void);
 extern int kira_w41_t1_ctl_format_json(char *buf, size_t cap);
+extern int kira_w45_t1_ctl_run_all(void);
+extern int kira_w45_t1_ctl_status_json(char *buf, size_t cap);
 
 typedef struct {
     bool scx_guard_ok;
@@ -164,7 +166,11 @@ int kira_ctl_w39_selftest(void) {
         fprintf(stderr, "[kira-ctl] SELFTEST FAIL: W41-T1 wiring failed\n");
         return -2;
     }
-    printf("[kira-ctl] RFC-W39+W41-T1 WIRING PASS (scx_guard+scx_watch+rundown+mach_cap+w41_t1)\n");
+    if (kira_w45_t1_ctl_run_all() != 0) {
+        fprintf(stderr, "[kira-ctl] SELFTEST FAIL: W45-T1 wiring failed\n");
+        return -3;
+    }
+    printf("[kira-ctl] RFC-W39+W41+W45-T1 WIRING PASS (scx_guard+scx_watch+rundown+mach_cap+w41_t1+w45_t1)\n");
     return 0;
 }
 
@@ -175,6 +181,19 @@ int kira_ctl_cmd_w41_status(int argc, char **argv) {
     int rc = kira_w41_t1_ctl_format_json(buf, sizeof(buf));
     if (rc <= 0) {
         printf("{\"wave\":41,\"team\":1,\"all_ok\":false}\n");
+        return 1;
+    }
+    printf("%s\n", buf);
+    return 0;
+}
+
+int kira_ctl_cmd_w45_status(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    char buf[256];
+    int rc = kira_w45_t1_ctl_status_json(buf, sizeof(buf));
+    if (rc <= 0) {
+        printf("{\"wave\":45,\"team\":1,\"all_ok\":false}\n");
         return 1;
     }
     printf("%s\n", buf);

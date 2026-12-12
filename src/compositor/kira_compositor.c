@@ -53,6 +53,8 @@
 #include "kira_anim.h"
 #include "kira_t2_comp_wiring.h"
 #include "kira_w42_t2_bridge.h"
+#include "kira_w45_t2_bridge.h"
+#include "kira_w45_render_polish.h"
 #include "kira_w42_render_polish.h"
 #include "novaos/types.h"
 #include "novaos/fb.h"
@@ -988,6 +990,22 @@ int main(int argc, char **argv) {
 
     const char *ppm_out = NULL;
     bool demo_evdev = false;
+    if (argc >= 2 && strcmp(argv[1], "--w45-selftest") == 0) {
+        int rc_t2 = kira_w45_t2_run_selftest();
+        int rc_rp = kira_w45_render_polish_selftest();
+        if (rc_t2 == 0 && rc_rp == 0) {
+            printf("[kira-compositor] W45-T2 SELFTEST PASS (iosurface=ok coreaudio_hal=ok continuity=ok android_input=ok render_polish=ok)\n");
+            return 0;
+        }
+        fprintf(stderr, "[kira-compositor] W45-T2 SELFTEST FAIL (t2=%d rp=%d)\n", rc_t2, rc_rp);
+        return 1;
+    }
+    if (argc >= 2 && strcmp(argv[1], "--w45-status") == 0) {
+        char w45_json[384];
+        int rc_js = kira_w45_t2_status_json(w45_json, sizeof(w45_json));
+        printf("%s\n", w45_json);
+        return rc_js == 0 ? 0 : 1;
+    }
     if (argc >= 2 && strcmp(argv[1], "--selftest-t2") == 0) {
         int rc_wm   = kira_wm_watchdog_selftest();
         int rc_frac = kira_frac_filter_selftest();
@@ -1430,6 +1448,10 @@ int main(int argc, char **argv) {
             (void)kira_w42_comp_register_window(&w42_st, 2u, 564, 56, 430, 310, 20u, 1u);
             (void)kira_w42_comp_commit_frame(&w42_st, 4100u, w42_status, sizeof(w42_status));
             (void)kira_w42_sdf_kern_advance('A', 'V', 8);
+            (void)kira_w45_sdf_kern_delta('A', 'V');
+            if (render_buf && W >= 640u && H >= 480u) {
+                kira_w45_draw_dynamic_island_pill(render_buf, W, H, 318, 6, 84u, 20u, 0x34D399u, true);
+            }
             if (render_buf) {
                 kira_w42_draw_specular_border_fb(render_buf, W, H,
                     w42_st.layout.dock.x, w42_st.layout.dock.y,
@@ -1500,7 +1522,14 @@ int main(int argc, char **argv) {
         }
     } else {
         if (kira_compositor_w39_selftest() != 0) { fprintf(stderr, "[kira-compositor] RFC-W39-T2 wiring selftest FAIL\n"); return 1; }
-    printf("[kira-compositor] SELFTEST PASS (%ux%ux32 headless framebuffer rendered cleanly)\n", W, H);
+        printf("[kira-compositor] SELFTEST PASS (%ux%ux32 headless framebuffer rendered cleanly)\n", W, H);
+        if (getppid() == 1 && argc <= 1) {
+            printf("[kira-compositor] PID-1 headless standby active (no /dev/fb0 or /dev/dri; awaiting SIGTERM)\n");
+            fflush(stdout);
+            while (!g_stop) {
+                usleep(250000);
+            }
+        }
     }
 
     if (shadow_buf) {

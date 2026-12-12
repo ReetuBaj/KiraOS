@@ -4422,6 +4422,90 @@ else
     fail "Check 97b: Missing core developer documentation (missing=${core_docs_missing}/5)"
 fi
 
+# Check 98a: Wave 45 Team 1 Core & Security 6/6 C11 modules + live nm symbols
+W45_T1_OK=1
+for _f in \
+  include/kira_ios_ext_host.h src/init/kira_ios_ext_host.c \
+  include/kira_seclave_vault.h src/init/kira_seclave_vault.c \
+  include/kira_firmware_recovery.h src/init/kira_firmware_recovery.c \
+  include/kira_tcc_audit.h src/init/kira_tcc_audit.c \
+  include/kira_mach_voucher.h src/init/kira_mach_voucher.c \
+  include/kira_linux7_landlock.h src/init/kira_linux7_landlock.c \
+  include/kira_w45_t1_bridge.h src/init/kira_w45_t1_init_bridge.c src/ctl/kira_w45_t1_ctl_bridge.c \
+  tests/test_wave45_t1_core_security.c docs/research/RFC_WAVE45_TEAM1_CORE_SECURITY_v0.1.0-alpha.md; do
+  [[ -s "$ROOT_DIR/$_f" ]] || W45_T1_OK=0
+done
+W45_NM_INIT=$(nm "$ROOT_DIR/build/kira-init" 2>/dev/null | grep -cE "kira_(ios_ext_host|seclave_vault|firmware_recovery|tcc_audit|mach_voucher|linux7_landlock)_selftest" || true)
+if [[ "$W45_T1_OK" -eq 1 && "$W45_NM_INIT" -ge 6 ]]; then
+  pass "Check 98a: Wave 45 Team 1 6/6 Core & Security C11 modules+headers+RFC verified ($W45_NM_INIT/6 live nm syms in kira-init)"
+else
+  fail "Check 98a: Wave 45 Team 1 artifacts or live symbols missing (ok=$W45_T1_OK nm=$W45_NM_INIT)"
+fi
+
+# Check 98b: Live kira-ctl w45-status --json PASS + kira-init --selftest PASS
+W45_CTL_JSON=$("$ROOT_DIR/build/kira-ctl" w45-status --json 2>/dev/null || true)
+if echo "$W45_CTL_JSON" | grep -q '"wave":45' && echo "$W45_CTL_JSON" | grep -q '"all_ok":true' && "$ROOT_DIR/build/kira-init" --selftest >/dev/null 2>&1; then
+  pass "Check 98b: Live kira-ctl w45-status --json (all_ok=true) & kira-init --selftest PASS"
+else
+  fail "Check 98b: Live Wave 45 Team 1 CLI/selftest failed (json=$W45_CTL_JSON)"
+fi
+
+# Check 99a: Wave 45 Team 2 Compositor & Shell (N185/N184/N192/N190 + render polish + HiDPI shell assets)
+W45_T2_OK=1
+for f in \
+  include/kira_w45_iosurface.h src/compositor/kira_w45_iosurface.c \
+  include/kira_w45_coreaudio_hal.h src/compositor/kira_w45_coreaudio_hal.c \
+  include/kira_w45_continuity.h src/compositor/kira_w45_continuity.c \
+  include/kira_w45_android_input.h src/compositor/kira_w45_android_input.c \
+  include/kira_w45_t2_bridge.h src/compositor/kira_w45_t2_bridge.c \
+  include/kira_w45_render_polish.h src/compositor/kira_w45_render_polish.c \
+  shell/public/css/w45_continuity_glass.css shell/public/js/w45_continuity_hud.js \
+  docs/research/RFC_WAVE45_TEAM2_COMPOSITOR_SHELL_v0.1.0-alpha.md; do
+  [[ -s "$ROOT_DIR/$f" ]] || W45_T2_OK=0
+done
+W45_NM_COMP=$(nm -g "$ROOT_DIR/build/kira-compositor" 2>/dev/null | grep -cE "kira_w45_(iosurf|cahal|cont|inmux|t2_status_json|draw_dynamic_island_pill)" || true)
+if [[ "$W45_T2_OK" -eq 1 && "$W45_NM_COMP" -ge 6 ]]; then
+  pass "Check 99a: Wave 45 Team 2 6/6 C11 modules + HiDPI shell assets verified ($W45_NM_COMP live nm syms in kira-compositor)"
+else
+  fail "Check 99a: Wave 45 Team 2 artifacts or live symbols missing (ok=$W45_T2_OK nm=$W45_NM_COMP)"
+fi
+
+# Check 99b: Live kira-compositor --w45-status --json & --w45-selftest PASS
+W45_COMP_JSON=$("$ROOT_DIR/build/kira-compositor" --w45-status --json 2>/dev/null || true)
+if echo "$W45_COMP_JSON" | grep -q '"wave":45' && echo "$W45_COMP_JSON" | grep -q '"team":2' && echo "$W45_COMP_JSON" | grep -q '"all_ok":true' && "$ROOT_DIR/build/kira-compositor" --w45-selftest >/dev/null 2>&1; then
+  pass "Check 99b: Live kira-compositor --w45-status --json (all_ok=true) & --w45-selftest PASS"
+else
+  fail "Check 99b: Live Wave 45 Team 2 CLI/selftest failed (json=$W45_COMP_JSON)"
+fi
+
+# Check 101a: Wave 45 Team 4 KiraAI, CaMeL Taint, MXFP4, MLA & Apple MCP (5/5 C11 modules + Audit + RFC)
+W45_T4_OK=1
+for f in \
+  include/kira_w45_mla_cache.h src/ai/kira_w45_mla_cache.c \
+  include/kira_w45_mxfp4_kernels.h src/ai/kira_w45_mxfp4_kernels.c \
+  include/kira_w45_camel_taint.h src/ai/kira_w45_camel_taint.c \
+  include/kira_w45_apple_ai_mcp.h src/ai/kira_w45_apple_ai_mcp.c \
+  include/kira_w45_t4_bridge.h src/ai/kira_w45_t4_bridge.c \
+  tests/test_wave45_t4_ai_qa.c tests/w45_camel_redteam_vectors.h tests/test_wave45_t4_ai_bench.c \
+  docs/research/AUDIT_WAVE45_TEAM4_ADVERSARIAL_QA.md \
+  docs/research/RFC_WAVE45_TEAM4_AI_QA_RELEASE_v0.1.0-alpha.md; do
+  [[ -s "$ROOT_DIR/$f" ]] || W45_T4_OK=0
+done
+W45_NM_AI=$(nm -g "$ROOT_DIR/build/kira-ai" 2>/dev/null | grep -cE "kira_w45_(mla|mxfp4|camel|apple_mcp|t4_status_json|t4_run_selftest)" || true)
+if [[ "$W45_T4_OK" -eq 1 && "$W45_NM_AI" -ge 5 ]]; then
+  pass "Check 101a: Wave 45 Team 4 5/5 C11 AI/QA modules + Audit + RFC verified ($W45_NM_AI live nm syms in kira-ai)"
+else
+  fail "Check 101a: Wave 45 Team 4 artifacts or live symbols missing (ok=$W45_T4_OK nm=$W45_NM_AI)"
+fi
+
+# Check 101b: Live kira-ai --w45-status --json (all_ok=true) & --w45-selftest PASS
+W45_AI_JSON=$("$ROOT_DIR/build/kira-ai" --w45-status --json 2>/dev/null || true)
+if echo "$W45_AI_JSON" | grep -q '"wave":45' && echo "$W45_AI_JSON" | grep -q '"team":4' && echo "$W45_AI_JSON" | grep -q '"all_ok":true' && "$ROOT_DIR/build/kira-ai" --w45-selftest >/dev/null 2>&1; then
+  pass "Check 101b: Live kira-ai --w45-status --json (all_ok=true) & --w45-selftest PASS"
+else
+  fail "Check 101b: Live Wave 45 Team 4 CLI/selftest failed (json=$W45_AI_JSON)"
+fi
+
 # Summary
 # ------------------------------------------------------------------------------
 echo ""

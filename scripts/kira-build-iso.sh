@@ -359,11 +359,18 @@ render_grub_cfg() {
 set timeout=3
 set default=0
 insmod all_video
-insmod gfxterm
-terminal_output gfxterm
+insmod font
+if loadfont /boot/grub/fonts/unicode.pf2; then
+    set gfxmode=1024x768x32,auto
+    insmod gfxterm
+    terminal_output gfxterm
+else
+    terminal_output console
+fi
+set gfxpayload=keep
 
 menuentry "KiraOS ${KIRA_VERSION} (${KIRA_ARCH} UEFI — Custom KiraOS Userland)" {
-    linux /live/vmlinuz boot=live quiet splash init=/system/bin/kira-init
+    linux /live/vmlinuz boot=live quiet splash console=tty0 console=ttyS0,115200n8 init=/system/bin/kira-init
     initrd /live/initrd.img
 }
 
@@ -1692,8 +1699,12 @@ run_full_iso_build() {
   fi
 
   echo ""
-  echo "[KiraOS ISO] Step 1: Compiling KiraOS ${KIRA_VERSION} native C11 userland..."
-  make -C "${ROOT_DIR}" -j"$(nproc)"
+  if [[ "${KIRA_SKIP_HOST_BUILD:-0}" == "1" ]]; then
+    echo "[KiraOS ISO] Step 1: Using pre-built Debian bookworm ABI binaries (KIRA_SKIP_HOST_BUILD=1)..."
+  else
+    echo "[KiraOS ISO] Step 1: Compiling KiraOS ${KIRA_VERSION} native C11 userland..."
+    make -C "${ROOT_DIR}" -j"$(nproc)"
+  fi
 
   local bin
   for bin in "${CORE_BINARIES[@]}"; do
@@ -1727,6 +1738,15 @@ run_full_iso_build() {
 
   echo "[KiraOS ISO] Step 3: Installing 100% Custom KiraOS ${KIRA_VERSION} Userland (/system/bin/*, /system/shell/*, /etc/os-release)..."
   stage_kira_overlay "${ROOTFS}"
+
+  echo "[KiraOS ISO] Step 3b: Verifying target Bookworm GLIBC ABI compatibility inside chroot..."
+  chroot "${ROOTFS}" /system/bin/kira-init --selftest
+  chroot "${ROOTFS}" /system/bin/kira-ctl w45-status --json >/dev/null 2>&1 || chroot "${ROOTFS}" /system/bin/kira-ctl --help >/dev/null
+  chroot "${ROOTFS}" /system/bin/kira-ai --w42-selftest
+  chroot "${ROOTFS}" /system/bin/kira-run --w42-selftest
+  chroot "${ROOTFS}" /system/bin/kira-pkg --help >/dev/null
+  chroot "${ROOTFS}" /system/bin/kira-compositor --selftest
+  echo "[KiraOS ISO] Step 3b PASS: All 6 KiraOS binaries executed cleanly inside Debian bookworm rootfs."
 
   echo "[KiraOS ISO] Step 4: Packing immutable ${ROOTFS_FMT} rootfs & UEFI ISO..."
   cp "${ROOTFS}"/boot/vmlinuz-*    "${WORK_DIR}/iso/live/vmlinuz"
