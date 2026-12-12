@@ -4478,6 +4478,34 @@ else
   fail "Check 99b: Live Wave 45 Team 2 CLI/selftest failed (json=$W45_COMP_JSON)"
 fi
 
+# Check 100a: Wave 45 Team 3 Universal Multi-OS Runtime (4/4 C11 modules + Bridge + RFC)
+W45_T3_OK=1
+for f in \
+  include/kira_rosetta_bin.h src/runtime/apple/kira_rosetta_bin.c \
+  include/kira_symlink_jail.h src/runtime/core/kira_symlink_jail.c \
+  include/kira_directinput_hid.h src/runtime/win32/kira_directinput_hid.c \
+  include/kira_net_tdi_quic.h src/runtime/io/kira_net_tdi_quic.c \
+  include/kira_w45_t3_bridge.h src/runtime/core/kira_w45_t3_bridge.c \
+  tests/test_wave45_t3_compat_qa.c tests/test_wave45_t3_adversarial.c \
+  docs/research/RFC_WAVE45_TEAM3_v0.1.0-alpha.md; do
+  [[ -s "$ROOT_DIR/$f" ]] || W45_T3_OK=0
+done
+W45_NM_RUN=$(nm -g "$ROOT_DIR/build/kira-run" 2>/dev/null | grep -cE "kira_(rosetta_bin_selftest|symlink_jail_selftest|directinput_hid_selftest|net_tdi_quic_selftest|w45_t3_status_json|w45_t3_redteam_json|w45_t3_run_selftest)" || true)
+if [[ "$W45_T3_OK" -eq 1 && "$W45_NM_RUN" -ge 6 ]]; then
+  pass "Check 100a: Wave 45 Team 3 4/4 C11 runtime modules + Bridge + RFC verified ($W45_NM_RUN live nm syms in kira-run)"
+else
+  fail "Check 100a: Wave 45 Team 3 artifacts or live symbols missing (ok=$W45_T3_OK nm=$W45_NM_RUN)"
+fi
+
+# Check 100b: Live kira-run --w45-status --json, --w45-redteam --json & --w45-selftest PASS
+W45_RUN_JSON=$("$ROOT_DIR/build/kira-run" --w45-status --json 2>/dev/null || true)
+W45_RUN_REDTEAM=$("$ROOT_DIR/build/kira-run" --w45-redteam --json 2>/dev/null || true)
+if echo "$W45_RUN_JSON" | grep -q '"wave":45' && echo "$W45_RUN_JSON" | grep -q '"team":3' && echo "$W45_RUN_JSON" | grep -q '"all_ok":true' && echo "$W45_RUN_REDTEAM" | grep -q '"all_ok":true' && "$ROOT_DIR/build/kira-run" --w45-selftest >/dev/null 2>&1; then
+  pass "Check 100b: Live kira-run --w45-status --json, --w45-redteam --json & --w45-selftest PASS"
+else
+  fail "Check 100b: Live Wave 45 Team 3 CLI/selftest failed (json=$W45_RUN_JSON)"
+fi
+
 # Check 101a: Wave 45 Team 4 KiraAI, CaMeL Taint, MXFP4, MLA & Apple MCP (5/5 C11 modules + Audit + RFC)
 W45_T4_OK=1
 for f in \
